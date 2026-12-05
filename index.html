@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Оплата ЖКУ — MAX</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; padding: 16px; background: #f4f5f7; color: #1a1a1a; }
+    h2 { margin: 0 0 12px; font-size: 18px; }
+    
+    .card {
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    }
+
+    .address-btn {
+      display: block;
+      width: 100%;
+      padding: 15px 16px;
+      margin-bottom: 10px;
+      text-align: left;
+      font-size: 16px;
+      font-weight: 600;
+      background: #f8f9fa;
+      color: #1a1a1a;
+      border: 2px solid #d0d7de;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+
+    .address-btn.active {
+      background: #eef6ff;
+      border-color: #0077ff;
+      color: #0077ff;
+    }
+
+    .service-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 0;
+      border-bottom: 1px solid #e1e4e8;
+    }
+    .service-row:last-child { border-bottom: none; }
+    .service-name { font-weight: 500; font-size: 15px; }
+
+    input[type="number"] {
+      width: 105px;
+      padding: 8px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 15px;
+      text-align: right;
+    }
+
+    .meter-block { padding: 12px 0; border-bottom: 1px solid #e1e4e8; }
+    .meter-block:last-child { border-bottom: none; }
+    .meter-header { display: flex; justify-content: space-between; margin-bottom: 8px; font-weight: 600; }
+    .meter-inputs { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+    .meter-inputs label { display: flex; flex-direction: column; font-size: 11px; color: #64748b; }
+    .meter-inputs input { width: 100%; margin-top: 4px; text-align: left; }
+
+    .total-box {
+      display: flex;
+      justify-content: space-between;
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .btn {
+      width: 100%;
+      padding: 14px;
+      background: #0077ff;
+      color: #fff;
+      border: none;
+      border-radius: 12px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 12px;
+    }
+    .btn-secondary { background: #e8eef5; color: #0077ff; margin-top: 8px; }
+
+    .receipt {
+      background: #eef6ff;
+      border: 1px dashed #0077ff;
+      padding: 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      white-space: pre-line;
+      display: none;
+      margin-top: 12px;
+    }
+
+    .sync-badge {
+      font-size: 12px;
+      color: #16a34a;
+      margin-top: 6px;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="card">
+    <h2>Укажите адрес</h2>
+    <button type="button" class="address-btn" id="btn-Радужный" onclick="openAddr('Радужный')">Радужный</button>
+    <button type="button" class="address-btn" id="btn-Солнечная 24Б" onclick="openAddr('Солнечная 24Б')">Солнечная 24Б</button>
+    <button type="button" class="address-btn" id="btn-Н-Покровка" onclick="openAddr('Н-Покровка')">Н-Покровка</button>
+    <div id="sync-status" class="sync-badge">Синхронизация с бакетом VK Cloud...</div>
+  </div>
+
+  <div id="calc-section" style="display: none;">
+    <div class="card">
+      <h2 id="selected-title">Услуги</h2>
+      <div id="static-list"></div>
+    </div>
+
+    <div class="card">
+      <h2>Счетчики</h2>
+      <div id="meters-list"></div>
+    </div>
+
+    <div class="card">
+      <div class="total-box">
+        <span>Итого к оплате:</span>
+        <span id="grand-total">0.00 ₽</span>
+      </div>
+      <button type="button" class="btn" onclick="calculateAndSave()">Рассчитать и запомнить показания</button>
+      <button type="button" class="btn btn-secondary" onclick="copyReceipt()">Скопировать квитанцию</button>
+      <div class="receipt" id="receipt-box"></div>
+    </div>
+  </div>
+
+  <script>
+    var BUCKET_NAME = 'sawin27';
+    var DB_URL = 'https://' + BUCKET_NAME + '.hb.ru-msk.vkcloud-storage.ru/gku_db.json';
+    var STORAGE_KEY = 'gku_vk_bucket_v1';
+    var currentAddr = '';
+    var db = {};
+
+    try {
+      var saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) db = JSON.parse(saved);
+    } catch (e) {}
+
+    function loadFromBucket() {
+      fetch(DB_URL + '?t=' + Date.now(), {
+        method: 'GET',
+        cache: 'no-store'
+      })
+      .then(function(res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
+      .then(function(serverData) {
+        if (serverData && typeof serverData === 'object') {
+          db = serverData;
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); } catch (e) {}
+          document.getElementById('sync-status').innerText = '✓ Показания загружены из бакета VK Cloud';
+          document.getElementById('sync-status').style.color = '#16a34a';
+          if (currentAddr) renderForm();
+        }
+      })
+      .catch(function(err) {
+        document.getElementById('sync-status').innerText = '⚠ Нет связи с бакетом (' + err.message + ')';
+        document.getElementById('sync-status').style.color = '#d97706';
+      });
+    }
+
+    function getDefaultData() {
+      return {
+        static: [
+          { name: 'Содержание', amount: 0 },
+          { name: 'Электроэнергия ОДН', amount: 0 },
+          { name: 'Капитальный ремонт', amount: 0 },
+          { name: 'Обращение с ТКО', amount: 0 }
+        ],
+        meters: [
+          { name: 'Газ', unit: 'м³', tariff: 0, prev: 0, curr: 0 },
+          { name: 'Электричество', unit: 'кВт·ч', tariff: 0, prev: 0, curr: 0 },
+          { name: 'Холодная вода', unit: 'м³', tariff: 0, prev: 0, curr: 0 },
+          { name: 'Канализация', unit: 'м³', tariff: 0, prev: 0, curr: 0 }
+        ]
+      };
+    }
+
+    function openAddr(addr) {
+      currentAddr = addr;
+
+      var btns = document.querySelectorAll('.address-btn');
+      for (var i = 0; i < btns.length; i++) btns[i].classList.remove('active');
+      var activeBtn = document.getElementById('btn-' + addr);
+      if (activeBtn) activeBtn.classList.add('active');
+
+      if (!db[addr]) db[addr] = getDefaultData();
+
+      document.getElementById('selected-title').innerText = 'Постоянные услуги (' + addr + ')';
+      document.getElementById('receipt-box').style.display = 'none';
+      document.getElementById('calc-section').style.display = 'block';
+
+      renderForm();
+    }
+
+    function renderForm() {
+      var data = db[currentAddr];
+      var sHtml = '';
+      for (var i = 0; i < data.static.length; i++) {
+        var s = data.static[i];
+        sHtml += '<div class="service-row">' +
+          '<span class="service-name">' + s.name + '</span>' +
+          '<input type="number" inputmode="decimal" step="0.01" placeholder="0.00" value="' + (s.amount || '') + '" oninput="setStatic(' + i + ', this.value)">' +
+        '</div>';
+      }
+      document.getElementById('static-list').innerHTML = sHtml;
+
+      var mHtml = '';
+      for (var j = 0; j < data.meters.length; j++) {
+        var m = data.meters[j];
+        var diff = Math.max(0, (m.curr || 0) - (m.prev || 0));
+        var sum = (diff * (m.tariff || 0)).toFixed(2);
+        mHtml += '<div class="meter-block">' +
+          '<div class="meter-header"><span>' + m.name + ' (' + m.unit + ')</span><span id="msum-' + j + '">' + sum + ' ₽</span></div>' +
+          '<div class="meter-inputs">' +
+            '<label>Тариф<input type="number" inputmode="decimal" step="0.01" placeholder="0" value="' + (m.tariff || '') + '" oninput="setMeter(' + j + ', \'tariff\', this.value)"></label>' +
+            '<label>Старые<input type="number" inputmode="decimal" step="0.001" placeholder="0" value="' + (m.prev || '') + '" oninput="setMeter(' + j + ', \'prev\', this.value)"></label>' +
+            '<label>Новые<input type="number" inputmode="decimal" step="0.001" placeholder="0" value="' + (m.curr || '') + '" oninput="setMeter(' + j + ', \'curr\', this.value)"></label>' +
+          '</div>' +
+        '</div>';
+      }
+      document.getElementById('meters-list').innerHTML = mHtml;
+      updateTotal();
+    }
+
+    function setStatic(idx, val) {
+      db[currentAddr].static[idx].amount = parseFloat(val) || 0;
+      updateTotal();
+    }
+
+    function setMeter(idx, field, val) {
+      var m = db[currentAddr].meters[idx];
+      m[field] = parseFloat(val) || 0;
+      var diff = Math.max(0, m.curr - m.prev);
+      document.getElementById('msum-' + idx).innerText = (diff * m.tariff).toFixed(2) + ' ₽';
+      updateTotal();
+    }
+
+    function updateTotal() {
+      var data = db[currentAddr];
+      var total = 0;
+      for (var i = 0; i < data.static.length; i++) total += (data.static[i].amount || 0);
+      for (var j = 0; j < data.meters.length; j++) {
+        var m = data.meters[j];
+        total += Math.max(0, (m.curr || 0) - (m.prev || 0)) * (m.tariff || 0);
+      }
+      document.getElementById('grand-total').innerText = total.toFixed(2) + ' ₽';
+      return total;
+    }
+
+    function calculateAndSave() {
+      var data = db[currentAddr];
+      var lines = ['📋 РАСЧЕТ ЖКУ — ' + currentAddr, ''];
+      var total = 0;
+
+      lines.push('— Постоянные услуги —');
+      for (var i = 0; i < data.static.length; i++) {
+        var s = data.static[i];
+        var val = s.amount || 0;
+        total += val;
+        lines.push(s.name + ': ' + val.toFixed(2) + ' ₽');
+      }
+
+      lines.push('', '— По счетчикам —');
+      for (var j = 0; j < data.meters.length; j++) {
+        var m = data.meters[j];
+        var prev = m.prev || 0;
+        var curr = m.curr || 0;
+        if (curr < prev && curr !== 0) {
+          alert('Ошибка в «' + m.name + '»: новые показания меньше старых!');
+          return;
+        }
+        var diff = Math.max(0, curr - prev);
+        var sum = diff * (m.tariff || 0);
+        total += sum;
