@@ -166,7 +166,8 @@
   (function () {
     'use strict';
 
-    const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzvGSb1EQTVHpaZYNyq7z8LENiIDOQru1b-YAduteZz6fyzpOljDIG6ZpaQCpdVeDJI/exec';
+    const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyGTmhJLBb6iIIA4py41PkpyDE9ug61V-sY2m1g2WbvSeJRoGrPd_RsHtOHvju-lU7b/exec';
+	const API_TOKEN = '309930271084%Sawin'
     const STORAGE_KEY = 'gku_google_sheets_v2';
     const FETCH_TIMEOUT_MS = 15000;
 
@@ -306,7 +307,7 @@
       setStatus('Синхронизация с Google Таблицей...', '#0077ff');
       setButtonsDisabled(true);
 
-      fetchWithTimeout(SCRIPT_URL, { method: 'GET', redirect: 'follow' }, FETCH_TIMEOUT_MS)
+       fetchWithTimeout(SCRIPT_URL + '?token=' + encodeURIComponent(API_TOKEN), { method: 'GET', redirect: 'follow' }, FETCH_TIMEOUT_MS)
         .then(res => {
           if (!res.ok) throw new Error('HTTP ' + res.status);
           return res.text();
@@ -573,7 +574,7 @@
         method: 'POST',
         redirect: 'follow',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ address: addr, data: addrData, logRow: logRow })
+        body: JSON.stringify({ token: API_TOKEN, address: addr, data: addrData, logRow: logRow })
       }, FETCH_TIMEOUT_MS)
         .then(res => {
           if (!res.ok) throw new Error('HTTP ' + res.status);
