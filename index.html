@@ -1,222 +1,485 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Оплата ЖКУ — MAX</title>
-<style>
-* { box-sizing: border-box; font-family: sans-serif; }
-body { margin: 0; padding: 14px; background: #f4f5f7; color: #1a1a1a; }
-h2 { margin: 0 0 10px; font-size: 17px; }
-.card { background: #fff; border-radius: 12px; padding: 14px; margin-bottom: 14px; }
-.addr {
-  display: block; width: 100%; padding: 14px; margin-bottom: 8px;
-  text-align: left; font-size: 16px; font-weight: 600;
-  background: #f8f9fa; border: 2px solid #d0d7de; border-radius: 10px;
-}
-.addr.active { background: #eef6ff; border-color: #0077ff; color: #0077ff; }
-.row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #eee; }
-input { width: 95px; padding: 7px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 15px; text-align: right; }
-.m-blk { padding: 10px 0; border-bottom: 1px solid #eee; }
-.m-hdr { display: flex; justify-content: space-between; margin-bottom: 6px; font-weight: 600; }
-.m-inp { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
-.m-inp label { font-size: 11px; color: #64748b; }
-.m-inp input { width: 100%; margin-top: 3px; text-align: left; }
-.tot { display: flex; justify-content: space-between; font-size: 18px; font-weight: 700; }
-.btn { width: 100%; padding: 13px; background: #0077ff; color: #fff; border: none; border-radius: 12px; font-size: 16px; font-weight: 600; margin-top: 10px; }
-.btn2 { background: #e8eef5; color: #0077ff; margin-top: 8px; }
-.rcp { background: #eef6ff; border: 1px dashed #0077ff; padding: 12px; border-radius: 8px; font-size: 13px; white-space: pre-line; display: none; margin-top: 10px; }
-#st { font-size: 12px; color: #16a34a; margin-top: 6px; }
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Оплата ЖКУ — MAX</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; padding: 16px; background: #f4f5f7; color: #1a1a1a; }
+    h2 { margin: 0 0 12px; font-size: 18px; }
+    
+    .card {
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    }
+
+    .address-btn {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      width: 100%;
+      padding: 15px 16px;
+      margin-bottom: 10px;
+      text-align: left;
+      font-size: 16px;
+      font-weight: 600;
+      background: #f8f9fa;
+      color: #1a1a1a;
+      border: 2px solid #d0d7de;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+
+    .address-btn:disabled { opacity: 0.6; cursor: wait; }
+    .address-btn.active {
+      background: #eef6ff;
+      border-color: #0077ff;
+      color: #0077ff;
+    }
+    .addr-meta { font-size: 12px; font-weight: 400; color: #64748b; }
+
+    .service-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 0;
+      border-bottom: 1px solid #e1e4e8;
+    }
+    .service-row:last-child { border-bottom: none; }
+    .service-name { font-weight: 500; font-size: 15px; }
+
+    input[type="number"] {
+      width: 105px;
+      padding: 8px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 15px;
+      text-align: right;
+    }
+
+    .meter-block { padding: 12px 0; border-bottom: 1px solid #e1e4e8; }
+    .meter-block:last-child { border-bottom: none; }
+    .meter-header { display: flex; justify-content: space-between; margin-bottom: 8px; font-weight: 600; }
+    .meter-inputs { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+    .meter-inputs label { display: flex; flex-direction: column; font-size: 11px; color: #64748b; }
+    .meter-inputs input { width: 100%; margin-top: 4px; text-align: left; }
+    .meter-inputs input.new-val { border-color: #0077ff; background: #f8fbff; }
+
+    .total-box {
+      display: flex;
+      justify-content: space-between;
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .btn {
+      width: 100%;
+      padding: 14px;
+      background: #0077ff;
+      color: #fff;
+      border: none;
+      border-radius: 12px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 12px;
+    }
+    .btn:disabled { background: #94a3b8; cursor: not-allowed; }
+    .btn-secondary { background: #e8eef5; color: #0077ff; margin-top: 8px; }
+
+    .receipt {
+      background: #eef6ff;
+      border: 1px dashed #0077ff;
+      padding: 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      white-space: pre-line;
+      display: none;
+      margin-top: 12px;
+    }
+
+    .sync-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 8px;
+    }
+    .sync-badge { font-size: 12px; color: #0077ff; }
+    .refresh-link {
+      font-size: 12px;
+      color: #0077ff;
+      background: none;
+      border: none;
+      text-decoration: underline;
+      cursor: pointer;
+      padding: 0;
+    }
+  </style>
 </head>
 <body>
 
-<div class="card">
-  <h2>Укажите адрес</h2>
-  <button type="button" class="addr" id="b-Радужный" onclick="openAddr('Радужный')">Радужный</button>
-  <button type="button" class="addr" id="b-Солнечная 24Б" onclick="openAddr('Солнечная 24Б')">Солнечная 24Б</button>
-  <button type="button" class="addr" id="b-Н-Покровка" onclick="openAddr('Н-Покровка')">Н-Покровка</button>
-  <div id="st">Загрузка из бакета VK Cloud...</div>
-</div>
-
-<div id="main" style="display:none">
-  <div class="card"><h2 id="ttl">Услуги</h2><div id="s-list"></div></div>
-  <div class="card"><h2>Счетчики</h2><div id="m-list"></div></div>
   <div class="card">
-    <div class="tot"><span>Итого к оплате:</span><span id="gtot">0.00 ₽</span></div>
-    <button type="button" class="btn" onclick="calcSave()">Рассчитать и запомнить показания</button>
-    <button type="button" class="btn btn2" onclick="copyRcp()">Скопировать квитанцию</button>
-    <div class="rcp" id="rcp"></div>
+    <h2>Укажите адрес</h2>
+    <button type="button" class="address-btn" id="btn-Радужный" onclick="openAddr('Радужный')" disabled>
+      <span>Радужный</span><span class="addr-meta" id="meta-Радужный"></span>
+    </button>
+    <button type="button" class="address-btn" id="btn-Солнечная 24Б" onclick="openAddr('Солнечная 24Б')" disabled>
+      <span>Солнечная 24Б</span><span class="addr-meta" id="meta-Солнечная 24Б"></span>
+    </button>
+    <button type="button" class="address-btn" id="btn-Н-Покровка" onclick="openAddr('Н-Покровка')" disabled>
+      <span>Н-Покровка</span><span class="addr-meta" id="meta-Н-Покровка"></span>
+    </button>
+    <div class="sync-row">
+      <div id="sync-status" class="sync-badge">Подготовка...</div>
+      <button type="button" class="refresh-link" onclick="loadFromGoogle()">Обновить</button>
+    </div>
   </div>
-</div>
 
-<script>
-var URL = 'https://sawin27.hb-website.ru-msk.vkcloud-storage.ru/';
-var KEY = 'gku_vk1';
-var cur = '';
-var db = {};
+  <div id="calc-section" style="display: none;">
+    <div class="card">
+      <h2 id="selected-title">Услуги</h2>
+      <div id="static-list"></div>
+    </div>
 
-try {
-  var s = localStorage.getItem(KEY);
-  if (s) db = JSON.parse(s);
-} catch (e) {}
+    <div class="card">
+      <h2>Счетчики</h2>
+      <div id="meters-list"></div>
+    </div>
 
-function setSt(t, c) {
-  var e = document.getElementById('st');
-  e.innerText = t;
-  e.style.color = c;
-}
+    <div class="card">
+      <div class="total-box">
+        <span>Итого к оплате:</span>
+        <span id="grand-total">0.00 ₽</span>
+      </div>
+      <button type="button" class="btn" id="save-btn" onclick="calculateAndSave()">Рассчитать и закрыть месяц</button>
+      <button type="button" class="btn btn-secondary" onclick="copyReceipt()">Скопировать квитанцию</button>
+      <div class="receipt" id="receipt-box"></div>
+    </div>
+  </div>
 
-function sync() {
-  fetch(URL + '?t=' + Date.now())
-    .then(function(r) {
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return r.json();
-    })
-    .then(function(d) {
-      if (d && typeof d === 'object') {
-        db = d;
-        try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {}
-        setSt('✓ Показания загружены из бакета', '#16a34a');
-        if (cur) render();
+  <script>
+    var SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzvGSb1EQTVHpaZYNyq7z8LENiIDOQru1b-YAduteZz6fyzpOljDIG6ZpaQCpdVeDJI/exec';
+
+    var STORAGE_KEY = 'gku_google_sheets_v1';
+    var ADDRESSES = ['Радужный', 'Солнечная 24Б', 'Н-Покровка'];
+
+    var currentAddr = '';
+    var db = {};
+    var draftInputs = {};
+
+    try {
+      var saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) db = JSON.parse(saved);
+    } catch (e) {}
+
+    function setButtonsDisabled(disabled) {
+      var btns = document.querySelectorAll('.address-btn');
+      for (var i = 0; i < btns.length; i++) btns[i].disabled = disabled;
+    }
+
+    function updateAddrMetaBadges() {
+      for (var i = 0; i < ADDRESSES.length; i++) {
+        var addr = ADDRESSES[i];
+        var metaEl = document.getElementById('meta-' + addr);
+        if (!metaEl) continue;
+        if (db[addr] && db[addr].lastSavedDate) {
+          metaEl.innerText = 'обн. ' + db[addr].lastSavedDate;
+        } else {
+          metaEl.innerText = 'нет данных';
+        }
       }
-    })
-    .catch(function(e) {
-      setSt('⚠ Ошибка чтения бакета (' + e.message + ')', '#d97706');
+    }
+
+    function loadFromGoogle() {
+      var statusEl = document.getElementById('sync-status');
+      statusEl.innerText = 'Синхронизация с Google Таблицей...';
+      statusEl.style.color = '#0077ff';
+      setButtonsDisabled(true);
+
+      fetch(SCRIPT_URL, {
+        method: 'GET',
+        redirect: 'follow'
+      })
+      .then(function(res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
+      .then(function(serverData) {
+        if (serverData && typeof serverData === 'object') {
+          db = serverData;
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); } catch (e) {}
+          statusEl.innerText = '✓ Синхронизировано с Google Таблицей';
+          statusEl.style.color = '#16a34a';
+        }
+      })
+      .catch(function(err) {
+        statusEl.innerText = '⚠ Офлайн-режим: загружен локальный кэш';
+        statusEl.style.color = '#d97706';
+      })
+      .finally(function() {
+        setButtonsDisabled(false);
+        updateAddrMetaBadges();
+        if (currentAddr) renderForm();
+      });
+    }
+
+    function getDefaultData() {
+      return {
+        lastSavedDate: '',
+        lastReceipt: '',
+        static: [
+          { name: 'Содержание', amount: 0 },
+          { name: 'Электроэнергия ОДН', amount: 0 },
+          { name: 'Капитальный ремонт', amount: 0 },
+          { name: 'Обращение с ТКО', amount: 0 }
+        ],
+        meters: [
+          { name: 'Газ', unit: 'м³', tariff: 0, prev: 0 },
+          { name: 'Электричество', unit: 'кВт·ч', tariff: 0, prev: 0 },
+          { name: 'Холодная вода', unit: 'м³', tariff: 0, prev: 0 },
+          { name: 'Канализация', unit: 'м³', tariff: 0, prev: 0 }
+        ]
+      };
+    }
+    function openAddr(addr) {
+      currentAddr = addr;
+
+      var btns = document.querySelectorAll('.address-btn');
+      for (var i = 0; i < btns.length; i++) btns[i].classList.remove('active');
+      var activeBtn = document.getElementById('btn-' + addr);
+      if (activeBtn) activeBtn.classList.add('active');
+
+      if (!db[addr]) db[addr] = getDefaultData();
+      if (!draftInputs[addr]) draftInputs[addr] = {};
+
+      document.getElementById('selected-title').innerText = 'Постоянные услуги (' + addr + ')';
+      document.getElementById('calc-section').style.display = 'block';
+
+      var receiptBox = document.getElementById('receipt-box');
+      if (db[addr].lastReceipt) {
+        receiptBox.innerText = db[addr].lastReceipt;
+        receiptBox.style.display = 'block';
+      } else {
+        receiptBox.style.display = 'none';
+      }
+
+      renderForm();
+    }
+
+    function renderForm() {
+      var data = db[currentAddr];
+      var sHtml = '';
+      for (var i = 0; i < data.static.length; i++) {
+        var s = data.static[i];
+        sHtml += '<div class="service-row">' +
+          '<span class="service-name">' + s.name + '</span>' +
+          '<input type="number" inputmode="decimal" step="0.01" placeholder="0.00" value="' + (s.amount || '') + '" oninput="setStatic(' + i + ', this.value)">' +
+        '</div>';
+      }
+      document.getElementById('static-list').innerHTML = sHtml;
+
+      var mHtml = '';
+      for (var j = 0; j < data.meters.length; j++) {
+        var m = data.meters[j];
+        var newVal = draftInputs[currentAddr][j] || '';
+        var diff = newVal !== '' ? Math.max(0, parseFloat(newVal) - (m.prev || 0)) : 0;
+        var sum = (diff * (m.tariff || 0)).toFixed(2);
+
+        mHtml += '<div class="meter-block">' +
+          '<div class="meter-header"><span>' + m.name + ' (' + m.unit + ')</span><span id="msum-' + j + '">' + sum + ' ₽</span></div>' +
+          '<div class="meter-inputs">' +
+            '<label>Тариф<input type="number" inputmode="decimal" step="0.01" placeholder="0" value="' + (m.tariff || '') + '" oninput="setMeter(' + j + ', \'tariff\', this.value)"></label>' +
+            '<label>Старые<input type="number" inputmode="decimal" step="0.001" placeholder="0" value="' + (m.prev || '') + '" oninput="setMeter(' + j + ', \'prev\', this.value)"></label>' +
+            '<label>Новые<input type="number" class="new-val" inputmode="decimal" step="0.001" placeholder="введите" value="' + newVal + '" oninput="setNewDraft(' + j + ', this.value)"></label>' +
+          '</div>' +
+        '</div>';
+      }
+      document.getElementById('meters-list').innerHTML = mHtml;
+      updateTotalsOnly();
+    }
+
+    function setStatic(index, val) {
+      db[currentAddr].static[index].amount = parseFloat(val) || 0;
+      updateTotalsOnly();
+    }
+
+    function setMeter(index, field, val) {
+      db[currentAddr].meters[index][field] = parseFloat(val) || 0;
+      updateTotalsOnly();
+    }
+
+    function setNewDraft(index, val) {
+      draftInputs[currentAddr][index] = val;
+      updateTotalsOnly();
+    }
+
+    function updateTotalsOnly() {
+      var data = db[currentAddr];
+      var total = 0;
+
+      for (var i = 0; i < data.static.length; i++) {
+        total += (data.static[i].amount || 0);
+      }
+
+      for (var j = 0; j < data.meters.length; j++) {
+        var m = data.meters[j];
+        var rawNew = draftInputs[currentAddr][j];
+        var curr = rawNew !== '' && rawNew !== undefined ? (parseFloat(rawNew) || 0) : 0;
+        var diff = rawNew !== '' && rawNew !== undefined ? Math.max(0, curr - (m.prev || 0)) : 0;
+        var sum = diff * (m.tariff || 0);
+        total += sum;
+
+        var sumEl = document.getElementById('msum-' + j);
+        if (sumEl) sumEl.innerText = sum.toFixed(2) + ' ₽';
+      }
+
+      document.getElementById('grand-total').innerText = total.toFixed(2) + ' ₽';
+    }
+
+    function calculateAndSave() {
+      if (!currentAddr || !db[currentAddr]) return;
+
+      var data = db[currentAddr];
+      var total = 0;
+      var today = new Date().toLocaleDateString('ru-RU');
+      var lines = ['Квитанция ЖКУ — ' + currentAddr, 'Дата: ' + today, ''];
+
+      for (var i = 0; i < data.static.length; i++) {
+        var s = data.static[i];
+        var amount = s.amount || 0;
+        total += amount;
+        if (amount > 0) {
+          lines.push(s.name + ': ' + amount.toFixed(2) + ' ₽');
+        }
+      }
+
+      lines.push('');
+
+      for (var j = 0; j < data.meters.length; j++) {
+        var m = data.meters[j];
+        var prev = m.prev || 0;
+        var rawNew = draftInputs[currentAddr][j];
+        var hasNew = rawNew !== '' && rawNew !== undefined;
+        var curr = hasNew ? (parseFloat(rawNew) || 0) : prev;
+
+        if (hasNew && curr < prev) {
+          alert('Ошибка по счетчику «' + m.name + '»: новые показания (' + curr + ') меньше старых (' + prev + ')!');
+          return;
+        }
+
+        var tariff = m.tariff || 0;
+        var diff = Math.max(0, curr - prev);
+        var sum = diff * tariff;
+        total += sum;
+
+        if (hasNew || sum > 0) {
+          lines.push(
+            m.name + ': ' + prev + ' → ' + curr + ' ' + m.unit +
+            ' (расход ' + diff.toFixed(3).replace(/\.?0+$/, '') + ' × ' + tariff + ' ₽) = ' + sum.toFixed(2) + ' ₽'
+          );
+        }
+
+        if (hasNew && curr >= prev) {
+          m.prev = curr;
+        }
+      }
+
+      lines.push('');
+      lines.push('ИТОГО: ' + total.toFixed(2) + ' ₽');
+
+      var receiptText = lines.join('\n');
+      data.lastSavedDate = today;
+      data.lastReceipt = receiptText;
+      draftInputs[currentAddr] = {};
+
+      var receiptBox = document.getElementById('receipt-box');
+      receiptBox.innerText = receiptText;
+      receiptBox.style.display = 'block';
+
+      renderForm();
+      updateAddrMetaBadges();
+
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); } catch (e) {}
+
+      saveToGoogle(currentAddr, data, [today, currentAddr, total.toFixed(2) + ' ₽', receiptText]);
+    }
+
+    function saveToGoogle(addr, addrData, logRow) {
+      var statusEl = document.getElementById('sync-status');
+      var saveBtn = document.getElementById('save-btn');
+      statusEl.innerText = 'Отправка в Google Таблицу...';
+      statusEl.style.color = '#0077ff';
+      saveBtn.disabled = true;
+
+      fetch(SCRIPT_URL, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          address: addr,
+          data: addrData,
+          logRow: logRow
+        })
+      })
+      .then(function(res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
+      .then(function(result) {
+        if (result && result.db) {
+          db = result.db;
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); } catch (e) {}
+        }
+        statusEl.innerText = '✓ Сохранено в Google Таблице (' + new Date().toLocaleTimeString('ru-RU', {hour: '2-digit', minute:'2-digit'}) + ')';
+        statusEl.style.color = '#16a34a';
+        updateAddrMetaBadges();
+      })
+      .catch(function(err) {
+        statusEl.innerText = '⚠ Ошибка отправки (' + err.message + '), сохранено локально';
+        statusEl.style.color = '#dc2626';
+      })
+      .finally(function() {
+        saveBtn.disabled = false;
+      });
+    }
+
+    function copyReceipt() {
+      var text = document.getElementById('receipt-box').innerText;
+      if (!text) {
+        alert('Нет сформированной квитанции');
+        return;
+      }
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function() {
+          alert('Квитанция скопирована');
+        }).catch(function() {
+          fallbackCopy(text);
+        });
+      } else {
+        fallbackCopy(text);
+      }
+    }
+
+    function fallbackCopy(text) {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      alert('Квитанция скопирована');
+    }
+
+    loadFromGoogle();
+    document.addEventListener('visibilitychange', function() {
+      if (document.visibilityState === 'visible') loadFromGoogle();
     });
-}
-
-function defData() {
-  return {
-    s: [
-      { n: 'Содержание', a: 0 },
-      { n: 'Электроэнергия ОДН', a: 0 },
-      { n: 'Капитальный ремонт', a: 0 },
-      { n: 'Обращение с ТКО', a: 0 }
-    ],
-    m: [
-      { n: 'Газ', u: 'м³', t: 0, p: 0, c: 0 },
-      { n: 'Электричество', u: 'кВт·ч', t: 0, p: 0, c: 0 },
-      { n: 'Холодная вода', u: 'м³', t: 0, p: 0, c: 0 },
-      { n: 'Канализация', u: 'м³', t: 0, p: 0, c: 0 }
-    ]
-  };
-}
-
-function openAddr(a) {
-  cur = a;
-  var bs = document.querySelectorAll('.addr');
-  for (var i = 0; i < bs.length; i++) bs[i].classList.remove('active');
-  document.getElementById('b-' + a).classList.add('active');
-  if (!db[a]) db[a] = defData();
-  document.getElementById('ttl').innerText = 'Постоянные услуги (' + a + ')';
-  document.getElementById('rcp').style.display = 'none';
-  document.getElementById('main').style.display = 'block';
-  render();
-}
-
-function render() {
-  var d = db[cur];
-  var sh = '';
-  for (var i = 0; i < d.s.length; i++) {
-    sh += '<div class="row"><span>' + d.s[i].n + '</span>' +
-      '<input type="number" inputmode="decimal" step="0.01" placeholder="0" value="' + (d.s[i].a || '') + '" oninput="db[cur].s[' + i + '].a=+this.value||0;tot()"></div>';
-  }
-  document.getElementById('s-list').innerHTML = sh;
-
-  var mh = '';
-  for (var j = 0; j < d.m.length; j++) {
-    var m = d.m[j];
-    var sum = (Math.max(0, (m.c || 0) - (m.p || 0)) * (m.t || 0)).toFixed(2);
-    mh += '<div class="m-blk"><div class="m-hdr"><span>' + m.n + ' (' + m.u + ')</span><span id="ms' + j + '">' + sum + ' ₽</span></div>' +
-      '<div class="m-inp">' +
-      '<label>Тариф<input type="number" inputmode="decimal" step="0.01" value="' + (m.t || '') + '" oninput="setM(' + j + ',\'t\',this.value)"></label>' +
-      '<label>Старые<input type="number" inputmode="decimal" step="0.001" value="' + (m.p || '') + '" oninput="setM(' + j + ',\'p\',this.value)"></label>' +
-      '<label>Новые<input type="number" inputmode="decimal" step="0.001" value="' + (m.c || '') + '" oninput="setM(' + j + ',\'c\',this.value)"></label>' +
-      '</div></div>';
-  }
-  document.getElementById('m-list').innerHTML = mh;
-  tot();
-}
-
-function setM(j, f, v) {
-  var m = db[cur].m[j];
-  m[f] = +v || 0;
-  document.getElementById('ms' + j).innerText = (Math.max(0, m.c - m.p) * m.t).toFixed(2) + ' ₽';
-  tot();
-}
-
-function tot() {
-  var d = db[cur];
-  var t = 0;
-  for (var i = 0; i < d.s.length; i++) t += (d.s[i].a || 0);
-  for (var j = 0; j < d.m.length; j++) t += Math.max(0, (d.m[j].c || 0) - (d.m[j].p || 0)) * (d.m[j].t || 0);
-  document.getElementById('gtot').innerText = t.toFixed(2) + ' ₽';
-  return t;
-}
-
-function calcSave() {
-  var d = db[cur];
-  var L = ['📋 РАСЧЕТ ЖКУ — ' + cur, '', '— Постоянные —'];
-  var t = 0;
-  for (var i = 0; i < d.s.length; i++) {
-    var v = d.s[i].a || 0;
-    t += v;
-    L.push(d.s[i].n + ': ' + v.toFixed(2) + ' ₽');
-  }
-  L.push('', '— Счетчики —');
-  for (var j = 0; j < d.m.length; j++) {
-    var m = d.m[j];
-    var p = m.p || 0;
-    var c = m.c || 0;
-    if (c < p && c !== 0) {
-      alert('Ошибка в «' + m.n + '»: новые < старых!');
-      return;
-    }
-    var df = Math.max(0, c - p);
-    var sm = df * (m.t || 0);
-    t += sm;
-    L.push(m.n + ': ' + df.toFixed(2) + ' ' + m.u + ' × ' + m.t + ' ₽ = ' + sm.toFixed(2) + ' ₽ (' + p + ' → ' + c + ')');
-    if (c > 0) {
-      m.p = c;
-      m.c = 0;
-    }
-  }
-  L.push('', 'ИТОГО: ' + t.toFixed(2) + ' ₽');
-
-  try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {}
-
-  setSt('Сохранение в бакет...', '#0077ff');
-   
-  fetch(URL, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(db)
-  })
-
-  .then(function(r) {
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    setSt('✓ Сохранено в бакет (' + cur + ')', '#16a34a');
-  })
-  .catch(function(e) {
-    setSt('⚠ Ошибка записи (' + e.message + ')', '#dc2626');
-  });
-
-  var b = document.getElementById('rcp');
-  b.innerText = L.join('\n');
-  b.style.display = 'block';
-  render();
-}
-
-function copyRcp() {
-  var t = document.getElementById('rcp').innerText;
-  if (!t) { alert('Сначала нажмите «Рассчитать»'); return; }
-  if (navigator.clipboard) navigator.clipboard.writeText(t);
-  alert('Квитанция скопирована!');
-}
-
-sync();
-</script>
-<script src="https://max.ru" async></script>
+  </script>
 </body>
 </html>
+
