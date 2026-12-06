@@ -8,7 +8,7 @@
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { margin: 0; padding: 16px; background: #f4f5f7; color: #1a1a1a; }
     h2 { margin: 0 0 12px; font-size: 18px; }
-    
+
     .card {
       background: #ffffff;
       border-radius: 12px;
@@ -33,7 +33,6 @@
       border-radius: 10px;
       cursor: pointer;
     }
-
     .address-btn:disabled { opacity: 0.6; cursor: wait; }
     .address-btn.active {
       background: #eef6ff;
@@ -116,26 +115,28 @@
       border: none;
       text-decoration: underline;
       cursor: pointer;
-      padding: 0;
+      padding: 6px 10px;
+      min-height: 32px;
     }
+    .refresh-link:disabled { opacity: 0.5; cursor: wait; }
   </style>
 </head>
 <body>
 
   <div class="card">
     <h2>Укажите адрес</h2>
-    <button type="button" class="address-btn" id="btn-Радужный" onclick="openAddr('Радужный')" disabled>
-      <span>Радужный</span><span class="addr-meta" id="meta-Радужный"></span>
+    <button type="button" class="address-btn" id="btn-rainbow" data-addr="Радужный" onclick="openAddr('Радужный')" disabled>
+      <span>Радужный</span><span class="addr-meta" id="meta-rainbow"></span>
     </button>
-    <button type="button" class="address-btn" id="btn-Солнечная 24Б" onclick="openAddr('Солнечная 24Б')" disabled>
-      <span>Солнечная 24Б</span><span class="addr-meta" id="meta-Солнечная 24Б"></span>
+    <button type="button" class="address-btn" id="btn-sunny" data-addr="Солнечная 24-Б" onclick="openAddr('Солнечная 24-Б')" disabled>
+      <span>Солнечная 24-Б</span><span class="addr-meta" id="meta-sunny"></span>
     </button>
-    <button type="button" class="address-btn" id="btn-Н-Покровка" onclick="openAddr('Н-Покровка')" disabled>
-      <span>Н-Покровка</span><span class="addr-meta" id="meta-Н-Покровка"></span>
+    <button type="button" class="address-btn" id="btn-pokrovka" data-addr="Н-Покровка" onclick="openAddr('Н-Покровка')" disabled>
+      <span>Н-Покровка</span><span class="addr-meta" id="meta-pokrovka"></span>
     </button>
     <div class="sync-row">
       <div id="sync-status" class="sync-badge">Подготовка...</div>
-      <button type="button" class="refresh-link" onclick="loadFromGoogle()">Обновить</button>
+      <button type="button" class="refresh-link" id="refresh-btn" onclick="loadFromGoogle()">Обновить</button>
     </div>
   </div>
 
@@ -146,7 +147,7 @@
     </div>
 
     <div class="card">
-      <h2>Счетчики</h2>
+      <h2>Счётчики</h2>
       <div id="meters-list"></div>
     </div>
 
@@ -162,70 +163,77 @@
   </div>
 
   <script>
-    var SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzvGSb1EQTVHpaZYNyq7z8LENiIDOQru1b-YAduteZz6fyzpOljDIG6ZpaQCpdVeDJI/exec';
+  (function () {
+    'use strict';
 
-    var STORAGE_KEY = 'gku_google_sheets_v1';
-    var ADDRESSES = ['Радужный', 'Солнечная 24Б', 'Н-Покровка'];
+    const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzvGSb1EQTVHpaZYNyq7z8LENiIDOQru1b-YAduteZz6fyzpOljDIG6ZpaQCpdVeDJI/exec';
+    const STORAGE_KEY = 'gku_google_sheets_v2';
+    const FETCH_TIMEOUT_MS = 15000;
 
-    var currentAddr = '';
-    var db = {};
-    var draftInputs = {};
+    const ADDRESSES = [
+      { addr: 'Радужный',       btnId: 'btn-rainbow',  metaId: 'meta-rainbow'  },
+      { addr: 'Солнечная 24-Б', btnId: 'btn-sunny',    metaId: 'meta-sunny'    },
+      { addr: 'Н-Покровка',     btnId: 'btn-pokrovka', metaId: 'meta-pokrovka' }
+    ];
 
-    try {
-      var saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) db = JSON.parse(saved);
-    } catch (e) {}
+    let currentAddr = '';
+    let db = {};
+    let draftInputs = {};
+    let isBusy = false;
 
-    function setButtonsDisabled(disabled) {
-      var btns = document.querySelectorAll('.address-btn');
-      for (var i = 0; i < btns.length; i++) btns[i].disabled = disabled;
+    // ---------- Утилиты ----------
+
+    function esc(s) {
+      return String(s).replace(/[&<>"']/g, c => (
+        { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]
+      ));
     }
 
-    function updateAddrMetaBadges() {
-      for (var i = 0; i < ADDRESSES.length; i++) {
-        var addr = ADDRESSES[i];
-        var metaEl = document.getElementById('meta-' + addr);
-        if (!metaEl) continue;
-        if (db[addr] && db[addr].lastSavedDate) {
-          metaEl.innerText = 'обн. ' + db[addr].lastSavedDate;
-        } else {
-          metaEl.innerText = 'нет данных';
-        }
+    function numOrZero(v) {
+      const n = parseFloat(v);
+      return Number.isFinite(n) ? n : 0;
+    }
+
+    function hasValue(v) {
+      return v !== undefined && v !== null && v !== '';
+    }
+
+    function fmtMoney(n) { return n.toFixed(2) + ' ₽'; }
+
+    function fmtDate(d) { return d.toLocaleDateString('ru-RU'); }
+
+    function setStatus(text, color) {
+      const el = document.getElementById('sync-status');
+      if (!el) return;
+      el.innerText = text;
+      el.style.color = color || '#0077ff';
+    }
+
+    // ---------- Загрузка / сохранение локально ----------
+
+    function loadLocal() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return {};
+        const parsed = JSON.parse(raw);
+        // Поддержка старого формата (без .data)
+        if (parsed && parsed.data && typeof parsed.data === 'object') return parsed.data;
+        if (parsed && typeof parsed === 'object') return parsed;
+      } catch (e) {}
+      return {};
+    }
+
+    function saveLocal() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 2, data: db }));
+      } catch (e) {
+        console.warn('localStorage save failed:', e);
       }
     }
 
-    function loadFromGoogle() {
-      var statusEl = document.getElementById('sync-status');
-      statusEl.innerText = 'Синхронизация с Google Таблицей...';
-      statusEl.style.color = '#0077ff';
-      setButtonsDisabled(true);
+    db = loadLocal();
 
-      fetch(SCRIPT_URL, {
-        method: 'GET',
-        redirect: 'follow'
-      })
-      .then(function(res) {
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        return res.json();
-      })
-      .then(function(serverData) {
-        if (serverData && typeof serverData === 'object') {
-          db = serverData;
-          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); } catch (e) {}
-          statusEl.innerText = '✓ Синхронизировано с Google Таблицей';
-          statusEl.style.color = '#16a34a';
-        }
-      })
-      .catch(function(err) {
-        statusEl.innerText = '⚠ Офлайн-режим: загружен локальный кэш';
-        statusEl.style.color = '#d97706';
-      })
-      .finally(function() {
-        setButtonsDisabled(false);
-        updateAddrMetaBadges();
-        if (currentAddr) renderForm();
-      });
-    }
+    // ---------- Нормализация данных ----------
 
     function getDefaultData() {
       return {
@@ -245,21 +253,111 @@
         ]
       };
     }
-    function openAddr(addr) {
+
+    function normalizeAddrData(d) {
+      const def = getDefaultData();
+      if (!d || typeof d !== 'object') return def;
+      return {
+        lastSavedDate: typeof d.lastSavedDate === 'string' ? d.lastSavedDate : '',
+        lastReceipt: typeof d.lastReceipt === 'string' ? d.lastReceipt : '',
+        static: Array.isArray(d.static) && d.static.length
+          ? d.static.map(s => ({ name: String(s.name || ''), amount: numOrZero(s.amount) }))
+          : def.static,
+        meters: Array.isArray(d.meters) && d.meters.length
+          ? d.meters.map(m => ({
+              name: String(m.name || ''),
+              unit: String(m.unit || ''),
+              tariff: numOrZero(m.tariff),
+              prev: numOrZero(m.prev)
+            }))
+          : def.meters
+      };
+    }
+
+    // ---------- UI ----------
+
+    function setButtonsDisabled(disabled) {
+      document.querySelectorAll('.address-btn').forEach(b => { b.disabled = disabled; });
+      const rb = document.getElementById('refresh-btn');
+      if (rb) rb.disabled = disabled;
+    }
+
+    function updateAddrMetaBadges() {
+      ADDRESSES.forEach(({ addr, metaId }) => {
+        const el = document.getElementById(metaId);
+        if (!el) return;
+        const d = db[addr];
+        el.innerText = d && d.lastSavedDate ? 'обн. ' + d.lastSavedDate : 'нет данных';
+      });
+    }
+
+    // ---------- Загрузка с сервера ----------
+
+    function fetchWithTimeout(url, options, timeoutMs) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      return fetch(url, Object.assign({}, options, { signal: controller.signal }))
+        .finally(() => clearTimeout(timer));
+    }
+
+    window.loadFromGoogle = function () {
+      if (isBusy) return;
+      isBusy = true;
+      setStatus('Синхронизация с Google Таблицей...', '#0077ff');
+      setButtonsDisabled(true);
+
+      fetchWithTimeout(SCRIPT_URL, { method: 'GET', redirect: 'follow' }, FETCH_TIMEOUT_MS)
+        .then(res => {
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          return res.text();
+        })
+        .then(text => {
+          let serverData;
+          try { serverData = JSON.parse(text); }
+          catch (e) { throw new Error('Некорректный ответ сервера'); }
+
+          if (serverData && typeof serverData === 'object') {
+            const normalized = {};
+            Object.keys(serverData).forEach(addr => {
+              normalized[addr] = normalizeAddrData(serverData[addr]);
+            });
+            db = normalized;
+            saveLocal();
+            setStatus('✓ Синхронизировано с Google Таблицей', '#16a34a');
+          }
+        })
+        .catch(err => {
+          const msg = err.name === 'AbortError' ? 'таймаут' : err.message;
+          setStatus('⚠ Офлайн-режим (' + msg + '), загружен локальный кэш', '#d97706');
+        })
+        .finally(() => {
+          isBusy = false;
+          setButtonsDisabled(false);
+          updateAddrMetaBadges();
+          if (currentAddr) renderForm();
+        });
+    };
+
+    // ---------- Открытие адреса ----------
+
+    window.openAddr = function (addr) {
       currentAddr = addr;
 
-      var btns = document.querySelectorAll('.address-btn');
-      for (var i = 0; i < btns.length; i++) btns[i].classList.remove('active');
-      var activeBtn = document.getElementById('btn-' + addr);
-      if (activeBtn) activeBtn.classList.add('active');
+      document.querySelectorAll('.address-btn').forEach(b => b.classList.remove('active'));
+      const active = ADDRESSES.find(a => a.addr === addr);
+      if (active) {
+        const btn = document.getElementById(active.btnId);
+        if (btn) btn.classList.add('active');
+      }
 
       if (!db[addr]) db[addr] = getDefaultData();
+      db[addr] = normalizeAddrData(db[addr]);
       if (!draftInputs[addr]) draftInputs[addr] = {};
 
       document.getElementById('selected-title').innerText = 'Постоянные услуги (' + addr + ')';
       document.getElementById('calc-section').style.display = 'block';
 
-      var receiptBox = document.getElementById('receipt-box');
+      const receiptBox = document.getElementById('receipt-box');
       if (db[addr].lastReceipt) {
         receiptBox.innerText = db[addr].lastReceipt;
         receiptBox.style.display = 'block';
@@ -268,218 +366,292 @@
       }
 
       renderForm();
-    }
+    };
+
+    // ---------- Рендер формы ----------
 
     function renderForm() {
-      var data = db[currentAddr];
-      var sHtml = '';
-      for (var i = 0; i < data.static.length; i++) {
-        var s = data.static[i];
+      if (!currentAddr || !db[currentAddr]) return;
+      const data = db[currentAddr];
+
+      let sHtml = '';
+      data.static.forEach((s, i) => {
+        const val = s.amount ? s.amount : '';
         sHtml += '<div class="service-row">' +
-          '<span class="service-name">' + s.name + '</span>' +
-          '<input type="number" inputmode="decimal" step="0.01" placeholder="0.00" value="' + (s.amount || '') + '" oninput="setStatic(' + i + ', this.value)">' +
+          '<span class="service-name">' + esc(s.name) + '</span>' +
+          '<input type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00" value="' + esc(val) + '" oninput="setStatic(' + i + ', this.value)">' +
         '</div>';
-      }
+      });
       document.getElementById('static-list').innerHTML = sHtml;
 
-      var mHtml = '';
-      for (var j = 0; j < data.meters.length; j++) {
-        var m = data.meters[j];
-        var newVal = draftInputs[currentAddr][j] || '';
-        var diff = newVal !== '' ? Math.max(0, parseFloat(newVal) - (m.prev || 0)) : 0;
-        var sum = (diff * (m.tariff || 0)).toFixed(2);
-
+      let mHtml = '';
+      data.meters.forEach((m, j) => {
+        const raw = draftInputs[currentAddr][j];
+        const newVal = hasValue(raw) ? raw : '';
         mHtml += '<div class="meter-block">' +
-          '<div class="meter-header"><span>' + m.name + ' (' + m.unit + ')</span><span id="msum-' + j + '">' + sum + ' ₽</span></div>' +
+          '<div class="meter-header"><span>' + esc(m.name) + ' (' + esc(m.unit) + ')</span><span id="msum-' + j + '">0.00 ₽</span></div>' +
           '<div class="meter-inputs">' +
-            '<label>Тариф<input type="number" inputmode="decimal" step="0.01" placeholder="0" value="' + (m.tariff || '') + '" oninput="setMeter(' + j + ', \'tariff\', this.value)"></label>' +
-            '<label>Старые<input type="number" inputmode="decimal" step="0.001" placeholder="0" value="' + (m.prev || '') + '" oninput="setMeter(' + j + ', \'prev\', this.value)"></label>' +
-            '<label>Новые<input type="number" class="new-val" inputmode="decimal" step="0.001" placeholder="введите" value="' + newVal + '" oninput="setNewDraft(' + j + ', this.value)"></label>' +
+            '<label>Тариф<input type="number" inputmode="decimal" step="0.01" min="0" placeholder="0" value="' + esc(m.tariff || '') + '" oninput="setMeter(' + j + ', \'tariff\', this.value)"></label>' +
+            '<label>Старые<input type="number" inputmode="decimal" step="0.001" min="0" placeholder="0" value="' + esc(m.prev || '') + '" oninput="setMeter(' + j + ', \'prev\', this.value)"></label>' +
+            '<label>Новые<input type="number" class="new-val" inputmode="decimal" step="0.001" min="0" placeholder="введите" value="' + esc(newVal) + '" oninput="setNewDraft(' + j + ', this.value)"></label>' +
           '</div>' +
         '</div>';
-      }
+      });
       document.getElementById('meters-list').innerHTML = mHtml;
       updateTotalsOnly();
     }
 
-    function setStatic(index, val) {
-      db[currentAddr].static[index].amount = parseFloat(val) || 0;
-      updateTotalsOnly();
-    }
+    // ---------- Setters ----------
 
-    function setMeter(index, field, val) {
-      db[currentAddr].meters[index][field] = parseFloat(val) || 0;
+    window.setStatic = function (index, val) {
+      if (!currentAddr || !db[currentAddr]) return;
+      db[currentAddr].static[index].amount = numOrZero(val);
       updateTotalsOnly();
-    }
+    };
 
-    function setNewDraft(index, val) {
+    window.setMeter = function (index, field, val) {
+      if (!currentAddr || !db[currentAddr]) return;
+      if (field === 'tariff') db[currentAddr].meters[index].tariff = numOrZero(val);
+      else if (field === 'prev') db[currentAddr].meters[index].prev = numOrZero(val);
+      updateTotalsOnly();
+    };
+
+    window.setNewDraft = function (index, val) {
+      if (!currentAddr) return;
+      if (!draftInputs[currentAddr]) draftInputs[currentAddr] = {};
+      // Сохраняем строку как есть (чтобы не терять "0" и промежуточный ввод)
       draftInputs[currentAddr][index] = val;
       updateTotalsOnly();
+    };
+
+    // ---------- Единый расчёт ----------
+
+    /**
+     * @returns {{ total:number, meters:Array<{sum:number,diff:number,curr:number,prev:number,hasNew:boolean}>, staticTotal:number }}
+     */
+    function computeTotals(data, drafts) {
+      let total = 0;
+      let staticTotal = 0;
+
+      data.static.forEach(s => {
+        staticTotal += numOrZero(s.amount);
+      });
+      total += staticTotal;
+
+      const meterResults = data.meters.map((m, j) => {
+        const prev = numOrZero(m.prev);
+        const tariff = numOrZero(m.tariff);
+        const raw = drafts ? drafts[j] : undefined;
+        const hasNew = hasValue(raw);
+        const curr = hasNew ? numOrZero(raw) : prev;
+        const diff = Math.max(0, curr - prev);
+        const sum = diff * tariff;
+        return { sum, diff, curr, prev, hasNew };
+      });
+
+      meterResults.forEach(r => { total += r.sum; });
+
+      return { total, meters: meterResults, staticTotal };
     }
 
     function updateTotalsOnly() {
-      var data = db[currentAddr];
-      var total = 0;
+      if (!currentAddr || !db[currentAddr]) return;
+      const data = db[currentAddr];
+      const drafts = draftInputs[currentAddr] || {};
+      const { total, meters } = computeTotals(data, drafts);
 
-      for (var i = 0; i < data.static.length; i++) {
-        total += (data.static[i].amount || 0);
-      }
+      meters.forEach((r, j) => {
+        const el = document.getElementById('msum-' + j);
+        if (el) el.innerText = fmtMoney(r.sum);
+      });
 
-      for (var j = 0; j < data.meters.length; j++) {
-        var m = data.meters[j];
-        var rawNew = draftInputs[currentAddr][j];
-        var curr = rawNew !== '' && rawNew !== undefined ? (parseFloat(rawNew) || 0) : 0;
-        var diff = rawNew !== '' && rawNew !== undefined ? Math.max(0, curr - (m.prev || 0)) : 0;
-        var sum = diff * (m.tariff || 0);
-        total += sum;
-
-        var sumEl = document.getElementById('msum-' + j);
-        if (sumEl) sumEl.innerText = sum.toFixed(2) + ' ₽';
-      }
-
-      document.getElementById('grand-total').innerText = total.toFixed(2) + ' ₽';
+      document.getElementById('grand-total').innerText = fmtMoney(total);
     }
 
-    function calculateAndSave() {
-      if (!currentAddr || !db[currentAddr]) return;
+    // ---------- Сохранение ----------
 
-      var data = db[currentAddr];
-      var total = 0;
-      var today = new Date().toLocaleDateString('ru-RU');
-      var lines = ['Квитанция ЖКУ — ' + currentAddr, 'Дата: ' + today, ''];
+    window.calculateAndSave = function () {
+      if (!currentAddr || !db[currentAddr] || isBusy) return;
 
-      for (var i = 0; i < data.static.length; i++) {
-        var s = data.static[i];
-        var amount = s.amount || 0;
-        total += amount;
-        if (amount > 0) {
-          lines.push(s.name + ': ' + amount.toFixed(2) + ' ₽');
-        }
-      }
+      const data = db[currentAddr];
+      const drafts = draftInputs[currentAddr] || {};
+      const today = fmtDate(new Date());
 
-      lines.push('');
-
-      for (var j = 0; j < data.meters.length; j++) {
-        var m = data.meters[j];
-        var prev = m.prev || 0;
-        var rawNew = draftInputs[currentAddr][j];
-        var hasNew = rawNew !== '' && rawNew !== undefined;
-        var curr = hasNew ? (parseFloat(rawNew) || 0) : prev;
-
-        if (hasNew && curr < prev) {
-          alert('Ошибка по счетчику «' + m.name + '»: новые показания (' + curr + ') меньше старых (' + prev + ')!');
+      // Проверка: новые < старых
+      for (let j = 0; j < data.meters.length; j++) {
+        const raw = drafts[j];
+        if (!hasValue(raw)) continue;
+        const prev = numOrZero(data.meters[j].prev);
+        const curr = numOrZero(raw);
+        if (curr < prev) {
+          alert('Ошибка по счётчику «' + data.meters[j].name + '»: новые показания (' +
+                curr + ') меньше старых (' + prev + ')!');
           return;
         }
-
-        var tariff = m.tariff || 0;
-        var diff = Math.max(0, curr - prev);
-        var sum = diff * tariff;
-        total += sum;
-
-        if (hasNew || sum > 0) {
-          lines.push(
-            m.name + ': ' + prev + ' → ' + curr + ' ' + m.unit +
-            ' (расход ' + diff.toFixed(3).replace(/\.?0+$/, '') + ' × ' + tariff + ' ₽) = ' + sum.toFixed(2) + ' ₽'
-          );
-        }
-
-        if (hasNew && curr >= prev) {
-          m.prev = curr;
-        }
       }
 
-      lines.push('');
-      lines.push('ИТОГО: ' + total.toFixed(2) + ' ₽');
+      const { total, meters } = computeTotals(data, drafts);
+      if (!Number.isFinite(total)) {
+        alert('Ошибка в расчётах — проверьте введённые значения.');
+        return;
+      }
 
-      var receiptText = lines.join('\n');
+      // Формируем квитанцию
+      const lines = ['Квитанция ЖКУ — ' + currentAddr, 'Дата: ' + today, ''];
+
+      data.static.forEach(s => {
+        const a = numOrZero(s.amount);
+        if (a > 0) lines.push(s.name + ': ' + fmtMoney(a));
+      });
+      lines.push('');
+
+      meters.forEach((r, j) => {
+        const m = data.meters[j];
+        if (r.hasNew || r.sum > 0) {
+          const diffStr = r.diff.toFixed(3).replace(/\.?0+$/, '');
+          lines.push(
+            m.name + ': ' + r.prev + ' → ' + r.curr + ' ' + m.unit +
+            ' (расход ' + diffStr + ' × ' + m.tariff + ' ₽) = ' + fmtMoney(r.sum)
+          );
+        }
+      });
+
+      lines.push('');
+      lines.push('ИТОГО: ' + fmtMoney(total));
+
+      const receiptText = lines.join('\n');
+
+      // Подтверждение
+      if (!confirm('Закрыть месяц по адресу «' + currentAddr + '»?\nИтог: ' + fmtMoney(total))) {
+        return;
+      }
+
+      // Готовим обновление prev (применим только после успеха)
+      const prevSnapshot = data.meters.map(m => m.prev);
+      const newPrevValues = meters.map((r, j) => (r.hasNew ? r.curr : data.meters[j].prev));
+
+      const dataToSend = normalizeAddrData(data);
+      dataToSend.lastSavedDate = today;
+      dataToSend.lastReceipt = receiptText;
+      dataToSend.meters = data.meters.map((m, j) => ({
+        name: m.name,
+        unit: m.unit,
+        tariff: numOrZero(m.tariff),
+        prev: newPrevValues[j]
+      }));
+
+      const logRow = [today, currentAddr, fmtMoney(total), receiptText];
+
+      // Локально применяем сразу (оптимистично), но сохраняем снимок для отката
       data.lastSavedDate = today;
       data.lastReceipt = receiptText;
+      data.meters.forEach((m, j) => { m.prev = newPrevValues[j]; });
       draftInputs[currentAddr] = {};
 
-      var receiptBox = document.getElementById('receipt-box');
+      const receiptBox = document.getElementById('receipt-box');
       receiptBox.innerText = receiptText;
       receiptBox.style.display = 'block';
 
       renderForm();
       updateAddrMetaBadges();
+      saveLocal();
 
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); } catch (e) {}
+      saveToGoogle(currentAddr, dataToSend, logRow, function onFail() {
+        // Откат prev, если отправка не удалась
+        data.meters.forEach((m, j) => { m.prev = prevSnapshot[j]; });
+        saveLocal();
+      });
+    };
 
-      saveToGoogle(currentAddr, data, [today, currentAddr, total.toFixed(2) + ' ₽', receiptText]);
-    }
+    function saveToGoogle(addr, addrData, logRow, onFail) {
+      const saveBtn = document.getElementById('save-btn');
+      setStatus('Отправка в Google Таблицу...', '#0077ff');
+      if (saveBtn) saveBtn.disabled = true;
+      isBusy = true;
 
-    function saveToGoogle(addr, addrData, logRow) {
-      var statusEl = document.getElementById('sync-status');
-      var saveBtn = document.getElementById('save-btn');
-      statusEl.innerText = 'Отправка в Google Таблицу...';
-      statusEl.style.color = '#0077ff';
-      saveBtn.disabled = true;
-
-      fetch(SCRIPT_URL, {
+      fetchWithTimeout(SCRIPT_URL, {
         method: 'POST',
         redirect: 'follow',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({
-          address: addr,
-          data: addrData,
-          logRow: logRow
+        body: JSON.stringify({ address: addr, data: addrData, logRow: logRow })
+      }, FETCH_TIMEOUT_MS)
+        .then(res => {
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          return res.text();
         })
-      })
-      .then(function(res) {
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        return res.json();
-      })
-      .then(function(result) {
-        if (result && result.db) {
-          db = result.db;
-          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); } catch (e) {}
-        }
-        statusEl.innerText = '✓ Сохранено в Google Таблице (' + new Date().toLocaleTimeString('ru-RU', {hour: '2-digit', minute:'2-digit'}) + ')';
-        statusEl.style.color = '#16a34a';
-        updateAddrMetaBadges();
-      })
-      .catch(function(err) {
-        statusEl.innerText = '⚠ Ошибка отправки (' + err.message + '), сохранено локально';
-        statusEl.style.color = '#dc2626';
-      })
-      .finally(function() {
-        saveBtn.disabled = false;
-      });
+        .then(text => {
+          let result;
+          try { result = JSON.parse(text); } catch (e) { throw new Error('Некорректный ответ'); }
+
+          if (result && result.db) {
+            const normalized = {};
+            Object.keys(result.db).forEach(a => { normalized[a] = normalizeAddrData(result.db[a]); });
+            // Не затираем локальные черновики, только обновляем db
+            db = normalized;
+            saveLocal();
+          }
+          setStatus('✓ Сохранено в Google Таблице (' +
+            new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) + ')',
+            '#16a34a');
+          updateAddrMetaBadges();
+          if (currentAddr) renderForm();
+        })
+        .catch(err => {
+          const msg = err.name === 'AbortError' ? 'таймаут' : err.message;
+          setStatus('⚠ Ошибка отправки (' + msg + '), сохранено локально', '#dc2626');
+          if (typeof onFail === 'function') onFail();
+        })
+        .finally(() => {
+          if (saveBtn) saveBtn.disabled = false;
+          isBusy = false;
+        });
     }
 
-    function copyReceipt() {
-      var text = document.getElementById('receipt-box').innerText;
-      if (!text) {
-        alert('Нет сформированной квитанции');
-        return;
-      }
+    // ---------- Копирование квитанции ----------
+
+    window.copyReceipt = function () {
+      const text = document.getElementById('receipt-box').innerText;
+      if (!text) { alert('Нет сформированной квитанции'); return; }
 
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(function() {
-          alert('Квитанция скопирована');
-        }).catch(function() {
-          fallbackCopy(text);
-        });
+        navigator.clipboard.writeText(text)
+          .then(() => alert('Квитанция скопирована'))
+          .catch(() => fallbackCopy(text));
       } else {
         fallbackCopy(text);
       }
-    }
+    };
 
     function fallbackCopy(text) {
-      var ta = document.createElement('textarea');
+      const ta = document.createElement('textarea');
       ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
       document.body.appendChild(ta);
       ta.select();
-      document.execCommand('copy');
+      try { document.execCommand('copy'); alert('Квитанция скопирована'); }
+      catch (e) { alert('Не удалось скопировать'); }
       document.body.removeChild(ta);
-      alert('Квитанция скопирована');
     }
 
-    loadFromGoogle();
-    document.addEventListener('visibilitychange', function() {
-      if (document.visibilityState === 'visible') loadFromGoogle();
+    // ---------- Старт ----------
+
+    document.addEventListener('DOMContentLoaded', function () {
+      updateAddrMetaBadges();
+      window.loadFromGoogle();
     });
+
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible' && !isBusy) {
+        // Спрашиваем, если есть несохранённые черновики
+        const hasDrafts = Object.keys(draftInputs).some(a =>
+          draftInputs[a] && Object.keys(draftInputs[a]).length > 0
+        );
+        if (!hasDrafts) window.loadFromGoogle();
+      }
+    });
+
+  })();
   </script>
 </body>
 </html>
-
