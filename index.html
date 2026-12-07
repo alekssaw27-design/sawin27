@@ -58,23 +58,26 @@
     .refresh-link { font-size: 12px; color: #0077ff; background: none; border: none; text-decoration: underline; cursor: pointer; padding: 6px 10px; min-height: 32px; }
     .refresh-link:disabled { opacity: 0.5; cursor: wait; }
 
-    /* Стили для красивого модального окна */
+    /* Стили для красивого модального окна с серым фоном */
     .modal-overlay {
       position: fixed; top: 0; left: 0; right: 0; bottom: 0;
-      background: rgba(0, 0, 0, 0.5); display: flex; justify-content: center; align-items: center;
+      background: rgba(0, 0, 0, 0.65); /* Затемненный фон вокруг */
+      display: flex; justify-content: center; align-items: center;
       z-index: 9999; opacity: 0; visibility: hidden; transition: opacity 0.2s ease;
     }
     .modal-overlay.active { opacity: 1; visibility: visible; }
     
     .modal-box {
-      background: #fff; border-radius: 12px; padding: 20px; width: 90%; max-width: 350px;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.15); transform: translateY(20px); transition: transform 0.2s ease;
+      background: #f1f5f9; /* Светло-серый фон окна */
+      color: #1a1a1a;
+      border-radius: 12px; padding: 20px; width: 90%; max-width: 350px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.3); transform: translateY(20px); transition: transform 0.2s ease;
       text-align: center;
     }
     .modal-overlay.active .modal-box { transform: translateY(0); }
     
-    .modal-title { font-size: 18px; font-weight: 600; margin-bottom: 8px; color: #1a1a1a; }
-    .modal-message { font-size: 15px; color: #475569; margin-bottom: 20px; white-space: pre-wrap; }
+    .modal-title { font-size: 18px; font-weight: 700; margin-bottom: 8px; color: #0f172a; }
+    .modal-message { font-size: 15px; color: #334155; margin-bottom: 20px; white-space: pre-wrap; line-height: 1.5; }
     
     .modal-actions { display: flex; gap: 10px; justify-content: center; }
     .modal-btn {
@@ -83,11 +86,8 @@
     }
     .modal-btn-primary { background: #0077ff; color: #fff; }
     .modal-btn-primary:active { background: #005ce6; }
-    .modal-btn-secondary { background: #f1f5f9; color: #475569; }
-    .modal-btn-secondary:active { background: #e2e8f0; }
-    
-    .modal-btn-danger { background: #dc2626; color: #fff; }
-    .modal-btn-danger:active { background: #b91c1c; }
+    .modal-btn-secondary { background: #e2e8f0; color: #1e293b; }
+    .modal-btn-secondary:active { background: #cbd5e1; }
   </style>
 </head>
 <body>
@@ -193,7 +193,6 @@
       document.getElementById('custom-modal').classList.remove('active');
     }
 
-    // Заменяем стандартные alert и confirm на красивые
     function customAlert(title, text) {
       showModal(title, text, [{ text: 'ОК', className: 'modal-btn-primary' }]);
     }
@@ -602,7 +601,7 @@
       receiptText += '-------------------------\n';
       receiptText += 'ИТОГО: ' + total.toFixed(2) + ' ₽';
 
-      // ИСПОЛЬЗУЕМ КРАСИВОЕ ОКНО ПОДТВЕРЖДЕНИЯ
+      // КРАСИВОЕ ОКНО ПОДТВЕРЖДЕНИЯ
       customConfirm(
         'Закрыть месяц?', 
         'Вы действительно хотите закрыть месяц по адресу «' + currentAddr + '»?\nИтог: ' + fmtMoney(total),
