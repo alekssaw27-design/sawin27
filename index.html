@@ -63,9 +63,9 @@
       padding: 12px;
       border-radius: 8px;
       font-size: 12px;
-      font-family: monospace, Consolas, "Courier New"; /* Моноширинный шрифт для ровных столбцов */
-      white-space: pre; /* Сохраняет пробелы */
-      overflow-x: auto; /* Позволяет скроллить, если не влезает */
+      font-family: monospace, Consolas, "Courier New";
+      white-space: pre;
+      overflow-x: auto;
       display: none;
       margin-top: 12px;
     }
@@ -88,6 +88,9 @@
     </button>
     <button type="button" class="address-btn" id="btn-pokrovka" data-addr="Н-Покровка" onclick="openAddr('Н-Покровка')" disabled>
       <span>Н-Покровка</span><span class="addr-meta" id="meta-pokrovka"></span>
+    </button>
+    <button type="button" class="address-btn" id="btn-pavlova" data-addr="Л.Павлова 7" onclick="openAddr('Л.Павлова 7')" disabled>
+      <span>Л.Павлова 7</span><span class="addr-meta" id="meta-pavlova"></span>
     </button>
     <div class="sync-row">
       <div id="sync-status" class="sync-badge">Синхронизация с сервером...</div>
@@ -129,7 +132,8 @@
     const ADDRESSES = [
       { addr: 'Радужный',       btnId: 'btn-rainbow',  metaId: 'meta-rainbow'  },
       { addr: 'Солнечная 24-Б', btnId: 'btn-sunny',    metaId: 'meta-sunny'    },
-      { addr: 'Н-Покровка',     btnId: 'btn-pokrovka', metaId: 'meta-pokrovka' }
+      { addr: 'Н-Покровка',     btnId: 'btn-pokrovka', metaId: 'meta-pokrovka' },
+      { addr: 'Л.Павлова 7',    btnId: 'btn-pavlova',  metaId: 'meta-pavlova'  }
     ];
 
     let currentAddr = '';
@@ -186,14 +190,37 @@
       };
     }
 
-    function normalizeAddrData(d) {
+    // Функция нормализации: подтягивает поле "Отопление" ТОЛЬКО для адреса "Л.Павлова 7"
+    function normalizeAddrData(d, addr) {
       const def = getDefaultData();
-      if (!d || typeof d !== 'object') return def;
+      
+      // Дефолтные данные для нового адреса
+      if (addr === 'Л.Павлова 7') {
+        def.static.push({ name: 'Отопление', amount: 0 });
+      }
+
+      if (!d || typeof d !== 'object') {
+        return def;
+      }
+
+      let staticArr = Array.isArray(d.static) && d.static.length
+        ? d.static.map(s => ({ name: String(s.name || ''), amount: numOrZero(s.amount) }))
+        : [...def.static];
+
+      if (addr === 'Л.Павлова 7' && !staticArr.find(s => s.name === 'Отопление')) {
+        staticArr.push({ name: 'Отопление', amount: 0 });
+      }
+      if (addr !== 'Л.Павлова 7') {
+        staticArr = staticArr.filter(s => s.name !== 'Отопление');
+      }
+
       return {
         lastSavedDate: typeof d.lastSavedDate === 'string' ? d.lastSavedDate : '',
         lastReceipt: typeof d.lastReceipt === 'string' ? d.lastReceipt : '',
-        static: Array.isArray(d.static) && d.static.length ? d.static.map(s => ({ name: String(s.name || ''), amount: numOrZero(s.amount) })) : def.static,
-        meters: Array.isArray(d.meters) && d.meters.length ? d.meters.map(m => ({ name: String(m.name || ''), unit: String(m.unit || ''), tariff: numOrZero(m.tariff), prev: numOrZero(m.prev) })) : def.meters
+        static: staticArr,
+        meters: Array.isArray(d.meters) && d.meters.length
+          ? d.meters.map(m => ({ name: String(m.name || ''), unit: String(m.unit || ''), tariff: numOrZero(m.tariff), prev: numOrZero(m.prev) }))
+          : def.meters
       };
     }
 
@@ -232,7 +259,9 @@
 
           if (serverData && typeof serverData === 'object') {
             const normalized = {};
-            Object.keys(serverData).forEach(addr => { normalized[addr] = normalizeAddrData(serverData[addr]); });
+            Object.keys(serverData).forEach(addr => { 
+              normalized[addr] = normalizeAddrData(serverData[addr], addr); 
+            });
             db = normalized;
             saveLocal();
             setStatus('✓ Синхронизировано с сервером', '#16a34a');
@@ -257,7 +286,7 @@
       if (active) { const btn = document.getElementById(active.btnId); if (btn) btn.classList.add('active'); }
 
       if (!db[addr]) db[addr] = getDefaultData();
-      db[addr] = normalizeAddrData(db[addr]);
+      db[addr] = normalizeAddrData(db[addr], addr);
       if (!draftInputs[addr]) draftInputs[addr] = {};
 
       document.getElementById('selected-title').innerText = 'Постоянные услуги (' + addr + ')';
@@ -406,7 +435,7 @@
       const prevSnapshot = data.meters.map(m => m.prev);
       const newPrevValues = meters.map((r, j) => (r.hasNew ? r.curr : data.meters[j].prev));
 
-      const dataToSend = normalizeAddrData(data);
+      const dataToSend = normalizeAddrData(data, currentAddr);
       dataToSend.lastSavedDate = today;
       dataToSend.lastReceipt = receiptText;
       dataToSend.meters = data.meters.map((m, j) => ({ name: m.name, unit: m.unit, tariff: numOrZero(m.tariff), prev: newPrevValues[j] }));
@@ -426,14 +455,28 @@
       updateAddrMetaBadges();
       saveLocal();
 
+      // --- Формируем строку для таблицы (Добавлено Отопление на 5-е место) ---
       let tableRow = [today]; 
-      data.static.forEach(s => tableRow.push(numOrZero(s.amount)));
+      
+      // Статика: Содержание, ОДН, Капремонт, ТКО, Отопление
+      // Находим отопление, если его нет, пишем 0
+      const heatingVal = data.static.find(s => s.name === 'Отопление')?.amount || 0;
+      
+      data.static.filter(s => s.name !== 'Отопление').forEach(s => tableRow.push(numOrZero(s.amount)));
+      
+      // Вставляем отопление на 5-ю позицию (после ТКО)
+      if (tableRow.length === 5) { // Дата + 4 услуги
+        tableRow.push(numOrZero(heatingVal));
+      }
+
+      // Счётчики (Старые, Расход, Тариф, Сумма)
       meters.forEach((r, j) => {
         tableRow.push(r.prev);
         tableRow.push(r.diff);
         tableRow.push(numOrZero(data.meters[j].tariff));
         tableRow.push(r.sum);
       });
+
       tableRow.push(total);
 
       saveToGoogle(currentAddr, dataToSend, logRow, tableRow, function onFail() {
