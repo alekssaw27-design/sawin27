@@ -497,50 +497,29 @@
         return;
       }
 
-            // --- ФОРМИРУЕМ КВИТАНЦИЮ КРАСИВЫМ ТЕКСТОМ ---
-      let receiptText = 'Квитанция ЖКУ — ' + currentAddr + '\n';
-      receiptText += 'Дата: ' + today + '\n\n';
+      // Формируем квитанцию
+      const lines = ['Квитанция ЖКУ — ' + currentAddr, 'Дата: ' + today, ''];
 
-      // 1. Постоянные услуги (Статика)
-      let hasStatic = false;
       data.static.forEach(s => {
         const a = numOrZero(s.amount);
-        if (a > 0) {
-          // \t (табуляция) используется для выравнивания, а \xa0 (неразрывный пробел) для отступов
-          receiptText += (s.name + ':').padEnd(22, ' ') + a.toFixed(2) + ' ₽\n';
-          hasStatic = true;
-        }
+        if (a > 0) lines.push(s.name + ': ' + fmtMoney(a));
       });
-      
-      if (hasStatic) receiptText += '\n';
+      lines.push('');
 
-      // 2. Заголовок таблицы счётчиков
-      receiptText += 'тариф\t\tпред показ\tтекущ показ\tразница\tк оплате\n';
-
-      // 3. Строки счётчиков
       meters.forEach((r, j) => {
         const m = data.meters[j];
         if (r.hasNew || r.sum > 0) {
-          // Форматируем числа, чтобы столбцы не съезжали
-          const t = String(numOrZero(m.tariff));
-          const p = String(r.prev);
-          const c = String(r.curr);
-          const d = String(r.diff.toFixed(3).replace(/\.?0+$/, ''));
-          const s = r.sum.toFixed(2);
-
-          // Собираем строку с пробелами для ровных столбцов (используем \t или пробелы)
-          receiptText += (m.name + ':').padEnd(16, ' ') + 
-                         t.padStart(6, ' ') + '\t' + 
-                         p.padStart(9, ' ') + '\t' + 
-                         c.padStart(10, ' ') + '\t' + 
-                         d.padStart(7, ' ') + '\t' + 
-                         s.padStart(8, ' ') + ' ₽\n';
+          const diffStr = r.diff.toFixed(3).replace(/\.?0+$/, '');
+          lines.push(
+            m.name + ': ' + r.prev + ' → ' + r.curr + ' ' + m.unit +
+            ' (расход ' + diffStr + ' × ' + m.tariff + ' ₽) = ' + fmtMoney(r.sum)
+          );
         }
       });
 
-      // 4. Итог
-      receiptText += '\nИТОГО: ' + total.toFixed(2) + ' ₽';
-      // ---------------------------------------------
+      lines.push('');
+      lines.push('ИТОГО: ' + fmtMoney(total));
+
       const receiptText = lines.join('\n');
 
       // Подтверждение
