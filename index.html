@@ -28,6 +28,7 @@
 
     .meter-block { padding: 12px 0; border-bottom: 1px solid #e1e4e8; }
     .meter-block:last-child { border-bottom: none; }
+    /* Убираем нижнюю черту у блока перед канализацией */
     .meter-block.no-border { border-bottom: none; padding-bottom: 0; }
     
     .meter-header { display: flex; justify-content: space-between; margin-bottom: 8px; font-weight: 600; }
@@ -108,16 +109,8 @@
 
     const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbw9uADPRIYOqhOAPpZ4VVW3Fs30ddHZ3evhHoR5M2PxZgfPdZ4yNvfzoycuuIbV4imb/exec';
     const API_TOKEN = '309930271084%Sawin';
-    const STORAGE_KEY = 'gku_google_sheets_v6'; 
+    const STORAGE_KEY = 'gku_google_sheets_v7'; // ОБНОВЛЕНО ДЛЯ СБРОСА КЭША
     const FETCH_TIMEOUT_MS = 15000;
-
-    // ПРИНУДИТЕЛЬНАЯ ОЧИСТКА СТАРОГО КЭША
-    try {
-      localStorage.removeItem('gku_google_sheets_v2');
-      localStorage.removeItem('gku_google_sheets_v3');
-      localStorage.removeItem('gku_google_sheets_v4');
-      localStorage.removeItem('gku_google_sheets_v5');
-    } catch(e) {}
 
     const ADDRESSES = [
       { addr: 'Радужный',       btnId: 'btn-rainbow',  metaId: 'meta-rainbow'  },
@@ -156,7 +149,7 @@
     }
 
     function saveLocal() {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 6, data: db })); } catch (e) {}
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 7, data: db })); } catch (e) {}
     }
 
     db = loadLocal();
@@ -221,6 +214,7 @@
       return { lastSavedDate: '', lastReceipt: '', static: statics, meters: meters };
     }
 
+    // Строгая нормализация, чтобы старые данные не возвращали удаленные поля
     function normalizeAddrData(d, addr) {
       const def = getDefaultDataForAddr(addr);
       if (!d || typeof d !== 'object') return def;
@@ -368,10 +362,10 @@
             '</div></div>';
         } 
         else if (m.type === 'auto_water' || m.type === 'water_minus_poliv') {
-          // Канализация: только тариф, БЕЗ полей Старые/Новые и без разделительной черты
+          // ЖЕСТКО: только поле тарифа. Никаких "Старые/Новые".
           mHtml += '<div class="meter-block no-border">' +
             '<div class="meter-header"><span>' + esc(m.name) + ' (' + esc(m.unit) + ')</span><span id="msum-' + j + '">0.00 ₽</span></div>' +
-            '<div class="meter-inputs grid-1" style="max-width: 32%;">' +
+            '<div class="meter-inputs grid-1" style="max-width: 30%;">' +
               '<label>Тариф<input type="number" inputmode="decimal" step="0.01" min="0" placeholder="0" value="' + esc(m.tariff || '') + '" oninput="setMeter(' + j + ', \'tariff\', this.value)"></label>' +
             '</div></div>';
         }
