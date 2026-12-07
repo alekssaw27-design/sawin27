@@ -46,10 +46,13 @@
     .meter-block { padding: 12px 0; border-bottom: 1px solid #e1e4e8; }
     .meter-block:last-child { border-bottom: none; }
     .meter-header { display: flex; justify-content: space-between; margin-bottom: 8px; font-weight: 600; }
-    .meter-inputs { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+    .meter-inputs { display: grid; gap: 8px; }
     .meter-inputs label { display: flex; flex-direction: column; font-size: 11px; color: #64748b; }
     .meter-inputs input { width: 100%; margin-top: 4px; text-align: left; }
     .meter-inputs input.new-val { border-color: #0077ff; background: #f8fbff; }
+    
+    .grid-3 { grid-template-columns: 1fr 1fr 1fr; }
+    .grid-4 { grid-template-columns: 1fr 1fr 1fr 1fr; }
 
     .total-box { display: flex; justify-content: space-between; font-size: 18px; font-weight: 700; }
 
@@ -64,7 +67,7 @@
       border-radius: 8px;
       font-size: 12px;
       font-family: monospace, Consolas, "Courier New";
-      white-space: pre;
+      white-space: pre-wrap;
       overflow-x: auto;
       display: none;
       margin-top: 12px;
@@ -124,9 +127,9 @@
   (function () {
     'use strict';
 
-    const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzw81011Hh3qpc5p6AP1gYtkfTd79dchmccI8RtSeACQKKfULj6inywDdnrlUdvRCGZ/exec';
+    const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbw9uADPRIYOqhOAPpZ4VVW3Fs30ddHZ3evhHoR5M2PxZgfPdZ4yNvfzoycuuIbV4imb/exec';
     const API_TOKEN = '309930271084%Sawin';
-    const STORAGE_KEY = 'gku_google_sheets_v2';
+    const STORAGE_KEY = 'gku_google_sheets_v3';
     const FETCH_TIMEOUT_MS = 15000;
 
     const ADDRESSES = [
@@ -166,61 +169,110 @@
     }
 
     function saveLocal() {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 2, data: db })); } catch (e) {}
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 3, data: db })); } catch (e) {}
     }
 
     db = loadLocal();
 
-    function getDefaultData() {
-      return {
-        lastSavedDate: '',
-        lastReceipt: '',
-        static: [
+    function getDefaultDataForAddr(addr) {
+      let statics = [];
+      let meters = [];
+
+      if (addr === 'Радужный') {
+        statics = [
           { name: 'Содержание', amount: 0 },
           { name: 'Электроэнергия ОДН', amount: 0 },
           { name: 'Капитальный ремонт', amount: 0 },
           { name: 'Обращение с ТКО', amount: 0 }
-        ],
-        meters: [
-          { name: 'Газ', unit: 'м³', tariff: 0, prev: 0 },
-          { name: 'Электричество', unit: 'кВт·ч', tariff: 0, prev: 0 },
-          { name: 'Холодная вода', unit: 'м³', tariff: 0, prev: 0 },
-          { name: 'Канализация', unit: 'м³', tariff: 0, prev: 0 }
-        ]
-      };
+        ];
+        meters = [
+          { type: 'standard', name: 'Газ', unit: 'м³', tariff: 0, prev: 0 },
+          { type: 'standard', name: 'Электричество', unit: 'кВт·ч', tariff: 0, prev: 0 },
+          { type: 'standard', name: 'Холодная вода', unit: 'м³', tariff: 0, prev: 0 },
+          { type: 'standard', name: 'Канализация', unit: 'м³', tariff: 0, prev: 0 }
+        ];
+      } 
+      else if (addr === 'Солнечная 24-Б') {
+        statics = [
+          { name: 'Обращение с ТКО', amount: 0 }
+        ];
+        meters = [
+          { type: 'standard', name: 'Газ', unit: 'м³', tariff: 0, prev: 0 },
+          { type: 'standard', name: 'Электричество', unit: 'кВт·ч', tariff: 0, prev: 0 },
+          { type: 'standard', name: 'Холодная вода', unit: 'м³', tariff: 0, prev: 0 },
+          { type: 'minus_poliv', name: 'Канализация', unit: 'м³', tariff: 0, 
+            prev_w: 0, prev_p: 0, curr_w: 0, curr_p: 0 }
+        ];
+      } 
+      else if (addr === 'Н-Покровка') {
+        statics = [
+          { name: 'Обращение с ТКО', amount: 0 }
+        ];
+        meters = [
+          { type: 'standard', name: 'Газ', unit: 'м³', tariff: 0, prev: 0 },
+          { type: 'standard', name: 'Электричество', unit: 'кВт·ч', tariff: 0, prev: 0 },
+          { type: 'standard', name: 'Холодная вода', unit: 'м³', tariff: 0, prev: 0 },
+          { type: 'standard', name: 'Канализация', unit: 'м³', tariff: 0, prev: 0 }
+        ];
+      } 
+      else if (addr === 'Л.Павлова 7') {
+        statics = [
+          { name: 'Содержание', amount: 0 },
+          { name: 'Электроэнергия ОДН', amount: 0 },
+          { name: 'Капитальный ремонт', amount: 0 },
+          { name: 'Обращение с ТКО', amount: 0 },
+          { name: 'Отопление', amount: 0 }
+        ];
+        meters = [
+          { type: 'standard', name: 'Газ', unit: 'м³', tariff: 0, prev: 0 },
+          { type: 'standard', name: 'Электричество', unit: 'кВт·ч', tariff: 0, prev: 0 },
+          { type: 'standard', name: 'Холодная вода', unit: 'м³', tariff: 0, prev: 0 },
+          { type: 'standard', name: 'Канализация', unit: 'м³', tariff: 0, prev: 0 }
+        ];
+      }
+
+      return { lastSavedDate: '', lastReceipt: '', static: statics, meters: meters };
     }
 
-    // Функция нормализации: подтягивает поле "Отопление" ТОЛЬКО для адреса "Л.Павлова 7"
     function normalizeAddrData(d, addr) {
-      const def = getDefaultData();
-      
-      // Дефолтные данные для нового адреса
-      if (addr === 'Л.Павлова 7') {
-        def.static.push({ name: 'Отопление', amount: 0 });
-      }
+      const def = getDefaultDataForAddr(addr);
+      if (!d || typeof d !== 'object') return def;
 
-      if (!d || typeof d !== 'object') {
-        return def;
-      }
+      let staticArr = def.static.map(defaultItem => {
+        const savedItem = (d.static || []).find(s => s.name === defaultItem.name);
+        return { name: defaultItem.name, amount: savedItem ? numOrZero(savedItem.amount) : 0 };
+      });
 
-      let staticArr = Array.isArray(d.static) && d.static.length
-        ? d.static.map(s => ({ name: String(s.name || ''), amount: numOrZero(s.amount) }))
-        : [...def.static];
-
-      if (addr === 'Л.Павлова 7' && !staticArr.find(s => s.name === 'Отопление')) {
-        staticArr.push({ name: 'Отопление', amount: 0 });
-      }
-      if (addr !== 'Л.Павлова 7') {
-        staticArr = staticArr.filter(s => s.name !== 'Отопление');
-      }
+      let metersArr = def.meters.map((defaultMeter, index) => {
+        const savedMeter = (d.meters || [])[index] || {};
+        
+        if (defaultMeter.type === 'standard') {
+          return {
+            type: 'standard',
+            name: defaultMeter.name,
+            unit: defaultMeter.unit,
+            tariff: numOrZero(savedMeter.tariff),
+            prev: numOrZero(savedMeter.prev)
+          };
+        } else if (defaultMeter.type === 'minus_poliv') {
+          return {
+            type: 'minus_poliv',
+            name: defaultMeter.name,
+            unit: defaultMeter.unit,
+            tariff: numOrZero(savedMeter.tariff),
+            prev_w: numOrZero(savedMeter.prev_w),
+            prev_p: numOrZero(savedMeter.prev_p),
+            curr_w: 0,
+            curr_p: 0
+          };
+        }
+      });
 
       return {
         lastSavedDate: typeof d.lastSavedDate === 'string' ? d.lastSavedDate : '',
         lastReceipt: typeof d.lastReceipt === 'string' ? d.lastReceipt : '',
         static: staticArr,
-        meters: Array.isArray(d.meters) && d.meters.length
-          ? d.meters.map(m => ({ name: String(m.name || ''), unit: String(m.unit || ''), tariff: numOrZero(m.tariff), prev: numOrZero(m.prev) }))
-          : def.meters
+        meters: metersArr
       };
     }
 
@@ -285,7 +337,7 @@
       const active = ADDRESSES.find(a => a.addr === addr);
       if (active) { const btn = document.getElementById(active.btnId); if (btn) btn.classList.add('active'); }
 
-      if (!db[addr]) db[addr] = getDefaultData();
+      if (!db[addr]) db[addr] = getDefaultDataForAddr(addr);
       db[addr] = normalizeAddrData(db[addr], addr);
       if (!draftInputs[addr]) draftInputs[addr] = {};
 
@@ -313,15 +365,29 @@
 
       let mHtml = '';
       data.meters.forEach((m, j) => {
-        const raw = draftInputs[currentAddr][j];
-        const newVal = hasValue(raw) ? raw : '';
-        mHtml += '<div class="meter-block">' +
-          '<div class="meter-header"><span>' + esc(m.name) + ' (' + esc(m.unit) + ')</span><span id="msum-' + j + '">0.00 ₽</span></div>' +
-          '<div class="meter-inputs">' +
-            '<label>Тариф<input type="number" inputmode="decimal" step="0.01" min="0" placeholder="0" value="' + esc(m.tariff || '') + '" oninput="setMeter(' + j + ', \'tariff\', this.value)"></label>' +
-            '<label>Старые<input type="number" inputmode="decimal" step="0.001" min="0" placeholder="0" value="' + esc(m.prev || '') + '" oninput="setMeter(' + j + ', \'prev\', this.value)"></label>' +
-            '<label>Новые<input type="number" class="new-val" inputmode="decimal" step="0.001" min="0" placeholder="введите" value="' + esc(newVal) + '" oninput="setNewDraft(' + j + ', this.value)"></label>' +
-          '</div></div>';
+        const rawDraft = draftInputs[currentAddr][j] || {};
+        
+        if (m.type === 'standard') {
+          mHtml += '<div class="meter-block">' +
+            '<div class="meter-header"><span>' + esc(m.name) + ' (' + esc(m.unit) + ')</span><span id="msum-' + j + '">0.00 ₽</span></div>' +
+            '<div class="meter-inputs grid-3">' +
+              '<label>Тариф<input type="number" inputmode="decimal" step="0.01" min="0" placeholder="0" value="' + esc(m.tariff || '') + '" oninput="setMeter(' + j + ', \'tariff\', this.value)"></label>' +
+              '<label>Старые<input type="number" inputmode="decimal" step="0.001" min="0" placeholder="0" value="' + esc(m.prev || '') + '" oninput="setMeter(' + j + ', \'prev\', this.value)"></label>' +
+              '<label>Новые<input type="number" class="new-val" inputmode="decimal" step="0.001" min="0" placeholder="введите" value="' + esc(hasValue(rawDraft.curr) ? rawDraft.curr : '') + '" oninput="setNewDraft(' + j + ', \'curr\', this.value)"></label>' +
+            '</div></div>';
+        } else if (m.type === 'minus_poliv') {
+          mHtml += '<div class="meter-block">' +
+            '<div class="meter-header"><span>' + esc(m.name) + ' (' + esc(m.unit) + ')</span><span id="msum-' + j + '">0.00 ₽</span></div>' +
+            '<div class="meter-inputs grid-3" style="margin-bottom: 8px;">' +
+              '<label>Тариф<input type="number" inputmode="decimal" step="0.01" min="0" placeholder="0" value="' + esc(m.tariff || '') + '" oninput="setMeter(' + j + ', \'tariff\', this.value)"></label>' +
+            '</div>' +
+            '<div class="meter-inputs grid-4">' +
+              '<label>Старые вода<input type="number" inputmode="decimal" step="0.001" min="0" placeholder="0" value="' + esc(m.prev_w || '') + '" oninput="setMeter(' + j + ', \'prev_w\', this.value)"></label>' +
+              '<label>Новые вода<input type="number" class="new-val" inputmode="decimal" step="0.001" min="0" placeholder="введите" value="' + esc(hasValue(rawDraft.curr_w) ? rawDraft.curr_w : '') + '" oninput="setNewDraft(' + j + ', \'curr_w\', this.value)"></label>' +
+              '<label>Старые полив<input type="number" inputmode="decimal" step="0.001" min="0" placeholder="0" value="' + esc(m.prev_p || '') + '" oninput="setMeter(' + j + ', \'prev_p\', this.value)"></label>' +
+              '<label>Новые полив<input type="number" class="new-val" inputmode="decimal" step="0.001" min="0" placeholder="введите" value="' + esc(hasValue(rawDraft.curr_p) ? rawDraft.curr_p : '') + '" oninput="setNewDraft(' + j + ', \'curr_p\', this.value)"></label>' +
+            '</div></div>';
+        }
       });
       document.getElementById('meters-list').innerHTML = mHtml;
       updateTotalsOnly();
@@ -335,31 +401,58 @@
 
     window.setMeter = function (index, field, val) {
       if (!currentAddr || !db[currentAddr]) return;
-      if (field === 'tariff') db[currentAddr].meters[index].tariff = numOrZero(val);
-      else if (field === 'prev') db[currentAddr].meters[index].prev = numOrZero(val);
+      db[currentAddr].meters[index][field] = numOrZero(val);
       updateTotalsOnly();
     };
 
-    window.setNewDraft = function (index, val) {
+    window.setNewDraft = function (index, field, val) {
       if (!currentAddr) return;
       if (!draftInputs[currentAddr]) draftInputs[currentAddr] = {};
-      draftInputs[currentAddr][index] = val;
+      if (!draftInputs[currentAddr][index]) draftInputs[currentAddr][index] = {};
+      draftInputs[currentAddr][index][field] = val;
       updateTotalsOnly();
     };
 
     function computeTotals(data, drafts) {
       let total = 0;
       data.static.forEach(s => { total += numOrZero(s.amount); });
+      
       const meterResults = data.meters.map((m, j) => {
-        const prev = numOrZero(m.prev);
         const tariff = numOrZero(m.tariff);
-        const raw = drafts ? drafts[j] : undefined;
-        const hasNew = hasValue(raw);
-        const curr = hasNew ? numOrZero(raw) : prev;
-        const diff = Math.max(0, curr - prev);
-        const sum = diff * tariff;
-        return { sum, diff, curr, prev, hasNew };
+        const d = drafts ? (drafts[j] || {}) : {};
+
+        if (m.type === 'standard') {
+          const prev = numOrZero(m.prev);
+          const hasNew = hasValue(d.curr);
+          const curr = hasNew ? numOrZero(d.curr) : prev;
+          const diff = Math.max(0, curr - prev);
+          const sum = diff * tariff;
+          return { sum, diff, curr, prev, hasNew };
+        } 
+        else if (m.type === 'minus_poliv') {
+          const prev_w = numOrZero(m.prev_w);
+          const prev_p = numOrZero(m.prev_p);
+          const hasNewW = hasValue(d.curr_w);
+          const hasNewP = hasValue(d.curr_p);
+          
+          const curr_w = hasNewW ? numOrZero(d.curr_w) : prev_w;
+          const curr_p = hasNewP ? numOrZero(d.curr_p) : prev_p;
+          
+          const diff_w = Math.max(0, curr_w - prev_w);
+          const diff_p = Math.max(0, curr_p - prev_p);
+          
+          const diff = Math.max(0, diff_w - diff_p);
+          const sum = diff * tariff;
+          
+          return { 
+            sum, diff, 
+            curr_w, prev_w, hasNewW,
+            curr_p, prev_p, hasNewP,
+            hasNew: hasNewW || hasNewP
+          };
+        }
       });
+
       meterResults.forEach(r => { total += r.sum; });
       return { total, meters: meterResults };
     }
@@ -385,20 +478,25 @@
       const today = fmtDate(new Date());
 
       for (let j = 0; j < data.meters.length; j++) {
-        const raw = drafts[j];
-        if (!hasValue(raw)) continue;
-        const prev = numOrZero(data.meters[j].prev);
-        const curr = numOrZero(raw);
-        if (curr < prev) {
-          alert('Ошибка по счётчику «' + data.meters[j].name + '»: новые показания (' + curr + ') меньше старых (' + prev + ')!');
-          return;
+        const r = computeTotals(data, drafts).meters[j];
+        const m = data.meters[j];
+        
+        if (m.type === 'standard') {
+          if (r.hasNew && r.curr < r.prev) {
+            alert('Ошибка по счётчику «' + m.name + '»: новые показания меньше старых!');
+            return;
+          }
+        } else if (m.type === 'minus_poliv') {
+          if (r.curr_w < r.prev_w || r.curr_p < r.prev_p) {
+            alert('Ошибка по счётчику «' + m.name + '»: показания не могут уменьшаться!');
+            return;
+          }
         }
       }
 
       const { total, meters } = computeTotals(data, drafts);
       if (!Number.isFinite(total)) { alert('Ошибка в расчётах.'); return; }
 
-      // --- ФОРМИРУЕМ КВИТАНЦИЮ ---
       let receiptText = 'Квитанция ЖКУ — ' + currentAddr + '\n';
       receiptText += 'Дата: ' + today + '\n\n';
 
@@ -408,23 +506,19 @@
       });
       
       receiptText += '\n';
-      receiptText += 'тариф\t\tпред показ\tтекущ показ\tразница\tк оплате\n';
 
       meters.forEach((r, j) => {
         const m = data.meters[j];
         if (r.hasNew || r.sum > 0) {
-          const t = String(numOrZero(m.tariff));
-          const p = String(r.prev);
-          const c = String(r.curr);
-          const d = String(r.diff.toFixed(3).replace(/\.?0+$/, ''));
-          const s = r.sum.toFixed(2);
-
-          receiptText += (m.name + ':').padEnd(14, ' ') + 
-                         t.padStart(6, ' ') + '\t' + 
-                         p.padStart(9, ' ') + '\t' + 
-                         c.padStart(10, ' ') + '\t' + 
-                         d.padStart(7, ' ') + '\t' + 
-                         s.padStart(8, ' ') + ' ₽\n';
+          if (m.type === 'standard') {
+            receiptText += (m.name + ': ' + r.prev + ' → ' + r.curr + ' ' + m.unit + 
+                            ' (расход ' + r.diff + ' × ' + m.tariff + ' ₽) = ' + fmtMoney(r.sum) + '\n');
+          } else if (m.type === 'minus_poliv') {
+            receiptText += (m.name + ':\n');
+            receiptText += ('  Вода: ' + r.prev_w + ' → ' + r.curr_w + ' (расход ' + (r.curr_w - r.prev_w) + ')\n');
+            receiptText += ('  Полив: ' + r.prev_p + ' → ' + r.curr_p + ' (расход ' + (r.curr_p - r.prev_p) + ')\n');
+            receiptText += ('  Итого к оплате: ' + r.diff + ' ' + m.unit + ' × ' + m.tariff + ' ₽ = ' + fmtMoney(r.sum) + '\n');
+          }
         }
       });
 
@@ -432,19 +526,23 @@
 
       if (!confirm('Закрыть месяц по адресу «' + currentAddr + '»?\nИтог: ' + fmtMoney(total))) return;
 
-      const prevSnapshot = data.meters.map(m => m.prev);
-      const newPrevValues = meters.map((r, j) => (r.hasNew ? r.curr : data.meters[j].prev));
+      data.meters.forEach((m, j) => {
+        const r = meters[j];
+        if (m.type === 'standard' && r.hasNew) m.prev = r.curr;
+        if (m.type === 'minus_poliv') {
+          if (r.hasNewW) m.prev_w = r.curr_w;
+          if (r.hasNewP) m.prev_p = r.curr_p;
+        }
+      });
 
       const dataToSend = normalizeAddrData(data, currentAddr);
       dataToSend.lastSavedDate = today;
       dataToSend.lastReceipt = receiptText;
-      dataToSend.meters = data.meters.map((m, j) => ({ name: m.name, unit: m.unit, tariff: numOrZero(m.tariff), prev: newPrevValues[j] }));
 
       const logRow = [today, currentAddr, fmtMoney(total), receiptText];
 
       data.lastSavedDate = today;
       data.lastReceipt = receiptText;
-      data.meters.forEach((m, j) => { m.prev = newPrevValues[j]; });
       draftInputs[currentAddr] = {};
 
       const receiptBox = document.getElementById('receipt-box');
@@ -455,32 +553,26 @@
       updateAddrMetaBadges();
       saveLocal();
 
-      // --- Формируем строку для таблицы (Добавлено Отопление на 5-е место) ---
       let tableRow = [today]; 
       
-      // Статика: Содержание, ОДН, Капремонт, ТКО, Отопление
-      // Находим отопление, если его нет, пишем 0
-      const heatingVal = data.static.find(s => s.name === 'Отопление')?.amount || 0;
-      
-      data.static.filter(s => s.name !== 'Отопление').forEach(s => tableRow.push(numOrZero(s.amount)));
-      
-      // Вставляем отопление на 5-ю позицию (после ТКО)
-      if (tableRow.length === 5) { // Дата + 4 услуги
-        tableRow.push(numOrZero(heatingVal));
-      }
+      const standardStatics = ['Содержание', 'Электроэнергия ОДН', 'Капитальный ремонт', 'Обращение с ТКО', 'Отопление'];
+      standardStatics.forEach(name => {
+        const item = data.static.find(s => s.name === name);
+        tableRow.push(item ? numOrZero(item.amount) : 0);
+      });
 
-      // Счётчики (Старые, Расход, Тариф, Сумма)
       meters.forEach((r, j) => {
-        tableRow.push(r.prev);
-        tableRow.push(r.diff);
-        tableRow.push(numOrZero(data.meters[j].tariff));
-        tableRow.push(r.sum);
+        const m = data.meters[j];
+        if (m.type === 'standard') {
+          tableRow.push(r.prev, r.diff, m.tariff, r.sum);
+        } else if (m.type === 'minus_poliv') {
+          tableRow.push(r.diff, r.diff, m.tariff, r.sum);
+        }
       });
 
       tableRow.push(total);
 
       saveToGoogle(currentAddr, dataToSend, logRow, tableRow, function onFail() {
-        data.meters.forEach((m, j) => { m.prev = prevSnapshot[j]; });
         saveLocal();
       });
     };
