@@ -166,7 +166,7 @@
   (function () {
     'use strict';
 
-    const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyav7jcOXw2tU3EIPgK503yZ35cFclJ_nyDcCTea6DFOr6hEE86POa1kOlgkicKteew/exec';
+    const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbw9uADPRIYOqhOAPpZ4VVW3Fs30ddHZ3evhHoR5M2PxZgfPdZ4yNvfzoycuuIbV4imb/exec';
 	const API_TOKEN = '309930271084%Sawin'
     const STORAGE_KEY = 'gku_google_sheets_v2';
     const FETCH_TIMEOUT_MS = 15000;
@@ -557,14 +557,34 @@
       updateAddrMetaBadges();
       saveLocal();
 
-      saveToGoogle(currentAddr, dataToSend, logRow, function onFail() {
+            // --- Формируем строку для красивого листа Google Таблицы ---
+      // 1. Дата
+      let tableRow = [today]; 
+      
+      // 2. Статика (Содержание, ОДН, Капремонт, ТКО)
+      data.static.forEach(s => tableRow.push(numOrZero(s.amount)));
+      
+      // 3. Счётчики (Старые, Расход, Тариф, Сумма)
+      meters.forEach((r, j) => {
+        tableRow.push(r.prev);   // Старые
+        tableRow.push(r.diff);   // Расход
+        tableRow.push(numOrZero(data.meters[j].tariff)); // Тариф
+        tableRow.push(r.sum);    // Сумма
+      });
+
+      // 4. Итого
+      tableRow.push(total);
+      // -----------------------------------------------------------
+
+      // Вызываем функцию сохранения и передаем ей tableRow
+      saveToGoogle(currentAddr, dataToSend, logRow, tableRow, function onFail() {
         // Откат prev, если отправка не удалась
         data.meters.forEach((m, j) => { m.prev = prevSnapshot[j]; });
         saveLocal();
       });
     };
 
-    function saveToGoogle(addr, addrData, logRow, onFail) {
+      function saveToGoogle(addr, addrData, logRow, tableRow, onFail) {
       const saveBtn = document.getElementById('save-btn');
       setStatus('Отправка в Google Таблицу...', '#0077ff');
       if (saveBtn) saveBtn.disabled = true;
@@ -574,7 +594,13 @@
         method: 'POST',
         redirect: 'follow',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ token: API_TOKEN, address: addr, data: addrData, logRow: logRow })
+        body: JSON.stringify({ 
+          token: API_TOKEN,
+          address: addr, 
+          data: addrData, 
+          logRow: logRow,
+          tableRow: tableRow // Передаем готовую строку для таблицы
+        })
       }, FETCH_TIMEOUT_MS)
         .then(res => {
           if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -584,13 +610,6 @@
           let result;
           try { result = JSON.parse(text); } catch (e) { throw new Error('Некорректный ответ'); }
 
-          if (result && result.db) {
-            const normalized = {};
-            Object.keys(result.db).forEach(a => { normalized[a] = normalizeAddrData(result.db[a]); });
-            // Не затираем локальные черновики, только обновляем db
-            db = normalized;
-            saveLocal();
-          }
           setStatus('✓ Сохранено в Google Таблице (' +
             new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) + ')',
             '#16a34a');
