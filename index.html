@@ -304,7 +304,7 @@
     window.loadFromGoogle = function () {
       if (isBusy) return;
       isBusy = true;
-      setStatus('Синхронизация с Google Таблицей...', '#0077ff');
+      setStatus('Синхронизация с Сервером...', '#0077ff');
       setButtonsDisabled(true);
 
        fetchWithTimeout(SCRIPT_URL + '?token=' + encodeURIComponent(API_TOKEN), { method: 'GET', redirect: 'follow' }, FETCH_TIMEOUT_MS)
@@ -324,7 +324,7 @@
             });
             db = normalized;
             saveLocal();
-            setStatus('✓ Синхронизировано с Google Таблицей', '#16a34a');
+            setStatus('✓ Синхронизировано с Сервером', '#16a34a');
           }
         })
         .catch(err => {
