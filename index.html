@@ -57,6 +57,37 @@
     .sync-badge { font-size: 12px; color: #0077ff; }
     .refresh-link { font-size: 12px; color: #0077ff; background: none; border: none; text-decoration: underline; cursor: pointer; padding: 6px 10px; min-height: 32px; }
     .refresh-link:disabled { opacity: 0.5; cursor: wait; }
+
+    /* Стили для красивого модального окна */
+    .modal-overlay {
+      position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0, 0, 0, 0.5); display: flex; justify-content: center; align-items: center;
+      z-index: 9999; opacity: 0; visibility: hidden; transition: opacity 0.2s ease;
+    }
+    .modal-overlay.active { opacity: 1; visibility: visible; }
+    
+    .modal-box {
+      background: #fff; border-radius: 12px; padding: 20px; width: 90%; max-width: 350px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15); transform: translateY(20px); transition: transform 0.2s ease;
+      text-align: center;
+    }
+    .modal-overlay.active .modal-box { transform: translateY(0); }
+    
+    .modal-title { font-size: 18px; font-weight: 600; margin-bottom: 8px; color: #1a1a1a; }
+    .modal-message { font-size: 15px; color: #475569; margin-bottom: 20px; white-space: pre-wrap; }
+    
+    .modal-actions { display: flex; gap: 10px; justify-content: center; }
+    .modal-btn {
+      flex: 1; padding: 12px; border-radius: 8px; border: none; font-size: 15px;
+      font-weight: 600; cursor: pointer; transition: background 0.2s;
+    }
+    .modal-btn-primary { background: #0077ff; color: #fff; }
+    .modal-btn-primary:active { background: #005ce6; }
+    .modal-btn-secondary { background: #f1f5f9; color: #475569; }
+    .modal-btn-secondary:active { background: #e2e8f0; }
+    
+    .modal-btn-danger { background: #dc2626; color: #fff; }
+    .modal-btn-danger:active { background: #b91c1c; }
   </style>
 </head>
 <body>
@@ -103,13 +134,24 @@
     </div>
   </div>
 
+  <!-- Красивое модальное окно -->
+  <div class="modal-overlay" id="custom-modal">
+    <div class="modal-box">
+      <div class="modal-title" id="modal-title">Заголовок</div>
+      <div class="modal-message" id="modal-message">Сообщение</div>
+      <div class="modal-actions" id="modal-actions">
+        <!-- Кнопки добавляются динамически -->
+      </div>
+    </div>
+  </div>
+
   <script>
   (function () {
     'use strict';
 
     const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbw9uADPRIYOqhOAPpZ4VVW3Fs30ddHZ3evhHoR5M2PxZgfPdZ4yNvfzoycuuIbV4imb/exec';
     const API_TOKEN = '309930271084%Sawin';
-    const STORAGE_KEY = 'gku_google_sheets_v14'; 
+    const STORAGE_KEY = 'gku_google_sheets_v15'; 
     const FETCH_TIMEOUT_MS = 15000;
 
     const ADDRESSES = [
@@ -123,6 +165,46 @@
     let db = {};
     let draftInputs = {};
     let isBusy = false;
+
+    // --- ЛОГИКА КРАСИВОГО МОДАЛЬНОГО ОКНА ---
+    function showModal(title, message, buttons) {
+      const overlay = document.getElementById('custom-modal');
+      document.getElementById('modal-title').innerText = title;
+      document.getElementById('modal-message').innerText = message;
+      
+      const actions = document.getElementById('modal-actions');
+      actions.innerHTML = '';
+      
+      buttons.forEach(btn => {
+        const button = document.createElement('button');
+        button.className = 'modal-btn ' + (btn.className || 'modal-btn-secondary');
+        button.innerText = btn.text;
+        button.onclick = () => {
+          closeModal();
+          if (btn.onClick) btn.onClick();
+        };
+        actions.appendChild(button);
+      });
+      
+      overlay.classList.add('active');
+    }
+
+    function closeModal() {
+      document.getElementById('custom-modal').classList.remove('active');
+    }
+
+    // Заменяем стандартные alert и confirm на красивые
+    function customAlert(title, text) {
+      showModal(title, text, [{ text: 'ОК', className: 'modal-btn-primary' }]);
+    }
+
+    function customConfirm(title, text, onConfirm) {
+      showModal(title, text, [
+        { text: 'Отмена', className: 'modal-btn-secondary' },
+        { text: 'Да', className: 'modal-btn-primary', onClick: onConfirm }
+      ]);
+    }
+    // ------------------------------------------
 
     function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c])); }
     function numOrZero(v) { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; }
@@ -149,7 +231,7 @@
     }
 
     function saveLocal() {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 14, data: db })); } catch (e) {}
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 15, data: db })); } catch (e) {}
     }
 
     db = loadLocal();
@@ -471,7 +553,7 @@
       const today = fmtDate(new Date());
 
       const { total, meters } = computeTotals(data, drafts);
-      if (!Number.isFinite(total)) { alert('Ошибка в расчётах.'); return; }
+      if (!Number.isFinite(total)) { customAlert('Ошибка', 'Проверьте введённые значения.'); return; }
 
       let receiptText = 'Квитанция ЖКУ — ' + currentAddr + '\n';
       receiptText += 'Дата: ' + today + '\n\n';
@@ -520,54 +602,60 @@
       receiptText += '-------------------------\n';
       receiptText += 'ИТОГО: ' + total.toFixed(2) + ' ₽';
 
-      if (!confirm('Закрыть месяц по адресу «' + currentAddr + '»?\nИтог: ' + fmtMoney(total))) return;
+      // ИСПОЛЬЗУЕМ КРАСИВОЕ ОКНО ПОДТВЕРЖДЕНИЯ
+      customConfirm(
+        'Закрыть месяц?', 
+        'Вы действительно хотите закрыть месяц по адресу «' + currentAddr + '»?\nИтог: ' + fmtMoney(total),
+        () => {
+          // Если пользователь нажал "Да":
+          data.meters.forEach((m, j) => {
+            const r = meters[j];
+            if ((m.type === 'standard' || m.type === 'poliv') && r.hasNew) {
+              m.prev = r.curr;
+            }
+          });
 
-      data.meters.forEach((m, j) => {
-        const r = meters[j];
-        if ((m.type === 'standard' || m.type === 'poliv') && r.hasNew) {
-          m.prev = r.curr;
+          const dataToSend = normalizeAddrData(data, currentAddr);
+          dataToSend.lastSavedDate = today;
+          dataToSend.lastReceipt = receiptText;
+
+          const logRow = [today, currentAddr, fmtMoney(total), receiptText];
+
+          data.lastSavedDate = today;
+          data.lastReceipt = receiptText;
+          draftInputs[currentAddr] = {};
+
+          const receiptBox = document.getElementById('receipt-box');
+          receiptBox.innerText = receiptText;
+          receiptBox.style.display = 'block';
+
+          renderForm();
+          updateAddrMetaBadges();
+          saveLocal();
+
+          let tableRow = [today]; 
+          const standardStatics = ['Содержание', 'Электроэнергия ОДН', 'Капитальный ремонт', 'Обращение с ТКО', 'Отопление'];
+          standardStatics.forEach(name => {
+            const item = data.static.find(s => s.name === name);
+            tableRow.push(item ? numOrZero(item.amount) : 0);
+          });
+
+          meters.forEach((r, j) => {
+            const m = data.meters[j];
+            if (m.type === 'standard' || m.type === 'poliv') {
+              tableRow.push(r.prev, r.diff, numOrZero(m.tariff), r.sum);
+            } else {
+              tableRow.push('—', r.diff, numOrZero(m.tariff), r.sum);
+            }
+          });
+
+          tableRow.push(total);
+
+          saveToGoogle(currentAddr, dataToSend, logRow, tableRow, function onFail() {
+            saveLocal();
+          });
         }
-      });
-
-      const dataToSend = normalizeAddrData(data, currentAddr);
-      dataToSend.lastSavedDate = today;
-      dataToSend.lastReceipt = receiptText;
-
-      const logRow = [today, currentAddr, fmtMoney(total), receiptText];
-
-      data.lastSavedDate = today;
-      data.lastReceipt = receiptText;
-      draftInputs[currentAddr] = {};
-
-      const receiptBox = document.getElementById('receipt-box');
-      receiptBox.innerText = receiptText;
-      receiptBox.style.display = 'block';
-
-      renderForm();
-      updateAddrMetaBadges();
-      saveLocal();
-
-      let tableRow = [today]; 
-      const standardStatics = ['Содержание', 'Электроэнергия ОДН', 'Капитальный ремонт', 'Обращение с ТКО', 'Отопление'];
-      standardStatics.forEach(name => {
-        const item = data.static.find(s => s.name === name);
-        tableRow.push(item ? numOrZero(item.amount) : 0);
-      });
-
-      meters.forEach((r, j) => {
-        const m = data.meters[j];
-        if (m.type === 'standard' || m.type === 'poliv') {
-          tableRow.push(r.prev, r.diff, numOrZero(m.tariff), r.sum);
-        } else {
-          tableRow.push('—', r.diff, numOrZero(m.tariff), r.sum);
-        }
-      });
-
-      tableRow.push(total);
-
-      saveToGoogle(currentAddr, dataToSend, logRow, tableRow, function onFail() {
-        saveLocal();
-      });
+      );
     };
 
     function saveToGoogle(addr, addrData, logRow, tableRow, onFail) {
@@ -602,10 +690,15 @@
 
     window.copyReceipt = function () {
       const text = document.getElementById('receipt-box').innerText;
-      if (!text) { alert('Нет сформированной квитанции'); return; }
+      if (!text) { customAlert('Внимание', 'Нет сформированной квитанции'); return; }
+      
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(() => alert('Квитанция скопирована')).catch(() => fallbackCopy(text));
-      } else fallbackCopy(text);
+        navigator.clipboard.writeText(text)
+          .then(() => customAlert('Успешно', 'Квитанция скопирована в буфер обмена'))
+          .catch(() => fallbackCopy(text));
+      } else {
+        fallbackCopy(text);
+      }
     };
 
     function fallbackCopy(text) {
@@ -613,7 +706,12 @@
       ta.value = text;
       ta.style.position = 'fixed'; ta.style.opacity = '0';
       document.body.appendChild(ta); ta.select();
-      try { document.execCommand('copy'); alert('Квитанция скопирована'); } catch (e) { alert('Не удалось скопировать'); }
+      try { 
+        document.execCommand('copy'); 
+        customAlert('Успешно', 'Квитанция скопирована'); 
+      } catch (e) { 
+        customAlert('Ошибка', 'Не удалось скопировать текст'); 
+      }
       document.body.removeChild(ta);
     }
 
