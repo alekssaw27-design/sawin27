@@ -49,10 +49,8 @@
 
     .receipt {
       background: #eef6ff; border: 1px dashed #0077ff; padding: 12px; border-radius: 8px;
-      font-size: 13px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      white-space: pre-wrap; display: none; margin-top: 12px; line-height: 1.5;
+      font-size: 13px; font-family: monospace; white-space: pre-wrap; display: none; margin-top: 12px; line-height: 1.4;
     }
-    .receipt b { color: #0055cc; }
 
     .sync-row { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
     .sync-badge { font-size: 12px; color: #0077ff; }
@@ -110,7 +108,7 @@
 
     const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbw9uADPRIYOqhOAPpZ4VVW3Fs30ddHZ3evhHoR5M2PxZgfPdZ4yNvfzoycuuIbV4imb/exec';
     const API_TOKEN = '309930271084%Sawin';
-    const STORAGE_KEY = 'gku_google_sheets_v7'; 
+    const STORAGE_KEY = 'gku_google_sheets_v8'; // Обновил версию кэша
     const FETCH_TIMEOUT_MS = 15000;
 
     const ADDRESSES = [
@@ -150,7 +148,7 @@
     }
 
     function saveLocal() {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 7, data: db })); } catch (e) {}
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 8, data: db })); } catch (e) {}
     }
 
     db = loadLocal();
@@ -468,7 +466,7 @@
       const { total, meters } = computeTotals(data, drafts);
       if (!Number.isFinite(total)) { alert('Ошибка в расчётах.'); return; }
 
-      // --- ФОРМИРУЕМ КРАСИВУЮ И ПОНЯТНУЮ КВИТАНЦИЮ ---
+      // --- ФОРМИРУЕМ КРАСИВУЮ И ПОНЯТНУЮ КВИТАНЦИЮ (В ВИДЕ СПИСКА) ---
       let receiptText = 'Квитанция ЖКУ — ' + currentAddr + '\n';
       receiptText += 'Дата: ' + today + '\n\n';
 
@@ -477,40 +475,46 @@
       data.static.forEach(s => {
         const a = numOrZero(s.amount);
         if (a > 0) {
-          receiptText += '• ' + s.name + ': ' + a.toFixed(2) + ' ₽\n';
+          receiptText += s.name + ': ' + a.toFixed(2) + ' ₽\n';
           hasStatic = true;
         }
       });
       
-      if (hasStatic) receiptText += '\n';
+      if (hasStatic) receiptText += '-------------------------\n\n';
 
       // 2. Счётчики
       meters.forEach((r, j) => {
         const m = data.meters[j];
         
         if (m.type === 'standard' && (r.hasNew || r.sum > 0)) {
-          receiptText += '▶ ' + m.name + '\n';
-          receiptText += '  Пред.: ' + r.prev + ' | Тек.: ' + r.curr + '\n';
-          receiptText += '  Расход: ' + r.diff + ' | Тариф: ' + numOrZero(m.tariff) + '\n';
-          receiptText += '  К оплате: ' + r.sum.toFixed(2) + ' ₽\n\n';
+          receiptText += '▶ ' + m.name + ' (' + m.unit + ')\n';
+          receiptText += '   Пред:   ' + r.prev + '\n';
+          receiptText += '   Тек:    ' + r.curr + '\n';
+          receiptText += '   Расход: ' + r.diff + '\n';
+          receiptText += '   Тариф:  ' + numOrZero(m.tariff) + '\n';
+          receiptText += '   Сумма:  ' + r.sum.toFixed(2) + ' ₽\n\n';
         }
         else if (m.type === 'poliv' && (r.hasNew || r.diff > 0)) {
-          receiptText += '▶ ' + m.name + ' (вычитается из канализации)\n';
-          receiptText += '  Пред.: ' + r.prev + ' | Тек.: ' + r.curr + '\n';
-          receiptText += '  Расход: ' + r.diff + '\n\n';
+          receiptText += '▶ ' + m.name + ' (' + m.unit + ')\n';
+          receiptText += '   Пред:   ' + r.prev + '\n';
+          receiptText += '   Тек:    ' + r.curr + '\n';
+          receiptText += '   Расход: ' + r.diff + '\n\n';
         }
         else if (m.type === 'auto_water' && (r.sum > 0)) {
-          receiptText += '▶ ' + m.name + '\n';
-          receiptText += '  Расход (по воде): ' + r.diff + ' | Тариф: ' + numOrZero(m.tariff) + '\n';
-          receiptText += '  К оплате: ' + r.sum.toFixed(2) + ' ₽\n\n';
+          receiptText += '▶ ' + m.name + ' (' + m.unit + ')\n';
+          receiptText += '   Расход (по воде): ' + r.diff + '\n';
+          receiptText += '   Тариф:  ' + numOrZero(m.tariff) + '\n';
+          receiptText += '   Сумма:  ' + r.sum.toFixed(2) + ' ₽\n\n';
         }
         else if (m.type === 'water_minus_poliv' && (r.sum > 0 || r.diff > 0)) {
-          receiptText += '▶ ' + m.name + '\n';
-          receiptText += '  Расход (вода минус полив): ' + r.diff + ' | Тариф: ' + numOrZero(m.tariff) + '\n';
-          receiptText += '  К оплате: ' + r.sum.toFixed(2) + ' ₽\n\n';
+          receiptText += '▶ ' + m.name + ' (' + m.unit + ')\n';
+          receiptText += '   Расход (вода - полив): ' + r.diff + '\n';
+          receiptText += '   Тариф:  ' + numOrZero(m.tariff) + '\n';
+          receiptText += '   Сумма:  ' + r.sum.toFixed(2) + ' ₽\n\n';
         }
       });
 
+      receiptText += '-------------------------\n';
       receiptText += 'ИТОГО: ' + total.toFixed(2) + ' ₽';
       // ---------------------------------------------
 
