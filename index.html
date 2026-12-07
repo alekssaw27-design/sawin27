@@ -28,18 +28,18 @@
 
     .meter-block { padding: 12px 0; border-bottom: 1px solid #e1e4e8; }
     .meter-block:last-child { border-bottom: none; }
-    /* Убираем нижнюю черту у блока перед канализацией */
     .meter-block.no-border { border-bottom: none; padding-bottom: 0; }
     
     .meter-header { display: flex; justify-content: space-between; margin-bottom: 8px; font-weight: 600; }
-    .meter-inputs { display: grid; gap: 8px; }
-    .meter-inputs label { display: flex; flex-direction: column; font-size: 11px; color: #64748b; }
-    .meter-inputs input { width: 100%; margin-top: 4px; text-align: left; }
-    .meter-inputs input.new-val { border-color: #0077ff; background: #f8fbff; }
     
+    .meter-inputs { display: grid; gap: 8px; align-items: end; }
     .grid-1 { grid-template-columns: 1fr; }
     .grid-2 { grid-template-columns: 1fr 1fr; }
     .grid-3 { grid-template-columns: 1fr 1fr 1fr; }
+
+    .meter-inputs label { display: flex; flex-direction: column; font-size: 11px; color: #64748b; }
+    .meter-inputs input { width: 100%; margin-top: 4px; text-align: left; }
+    .meter-inputs input.new-val { border-color: #0077ff; background: #f8fbff; }
 
     .total-box { display: flex; justify-content: space-between; font-size: 18px; font-weight: 700; }
 
@@ -49,9 +49,10 @@
 
     .receipt {
       background: #eef6ff; border: 1px dashed #0077ff; padding: 12px; border-radius: 8px;
-      font-size: 12px; font-family: monospace, Consolas, "Courier New";
-      white-space: pre-wrap; overflow-x: auto; display: none; margin-top: 12px;
+      font-size: 13px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      white-space: pre-wrap; display: none; margin-top: 12px; line-height: 1.5;
     }
+    .receipt b { color: #0055cc; }
 
     .sync-row { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
     .sync-badge { font-size: 12px; color: #0077ff; }
@@ -109,7 +110,7 @@
 
     const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbw9uADPRIYOqhOAPpZ4VVW3Fs30ddHZ3evhHoR5M2PxZgfPdZ4yNvfzoycuuIbV4imb/exec';
     const API_TOKEN = '309930271084%Sawin';
-    const STORAGE_KEY = 'gku_google_sheets_v7'; // ОБНОВЛЕНО ДЛЯ СБРОСА КЭША
+    const STORAGE_KEY = 'gku_google_sheets_v7'; 
     const FETCH_TIMEOUT_MS = 15000;
 
     const ADDRESSES = [
@@ -214,7 +215,6 @@
       return { lastSavedDate: '', lastReceipt: '', static: statics, meters: meters };
     }
 
-    // Строгая нормализация, чтобы старые данные не возвращали удаленные поля
     function normalizeAddrData(d, addr) {
       const def = getDefaultDataForAddr(addr);
       if (!d || typeof d !== 'object') return def;
@@ -356,13 +356,12 @@
         else if (m.type === 'poliv') {
           mHtml += '<div class="meter-block">' +
             '<div class="meter-header"><span>' + esc(m.name) + ' (' + esc(m.unit) + ')</span><span style="color:#64748b;font-weight:400;font-size:12px;">вычитается из канализации</span></div>' +
-            '<div class="meter-inputs grid-2">' +
+            '<div class="meter-inputs grid-2" style="max-width: 65%;">' +
               '<label>Старые<input type="number" inputmode="decimal" step="0.001" min="0" placeholder="0" value="' + esc(m.prev || '') + '" oninput="setMeter(' + j + ', \'prev\', this.value)"></label>' +
               '<label>Новые<input type="number" class="new-val" inputmode="decimal" step="0.001" min="0" placeholder="введите" value="' + esc(hasValue(rawDraft.curr) ? rawDraft.curr : '') + '" oninput="setNewDraft(' + j + ', \'curr\', this.value)"></label>' +
             '</div></div>';
         } 
         else if (m.type === 'auto_water' || m.type === 'water_minus_poliv') {
-          // ЖЕСТКО: только поле тарифа. Никаких "Старые/Новые".
           mHtml += '<div class="meter-block no-border">' +
             '<div class="meter-header"><span>' + esc(m.name) + ' (' + esc(m.unit) + ')</span><span id="msum-' + j + '">0.00 ₽</span></div>' +
             '<div class="meter-inputs grid-1" style="max-width: 30%;">' +
@@ -469,54 +468,51 @@
       const { total, meters } = computeTotals(data, drafts);
       if (!Number.isFinite(total)) { alert('Ошибка в расчётах.'); return; }
 
+      // --- ФОРМИРУЕМ КРАСИВУЮ И ПОНЯТНУЮ КВИТАНЦИЮ ---
       let receiptText = 'Квитанция ЖКУ — ' + currentAddr + '\n';
       receiptText += 'Дата: ' + today + '\n\n';
 
+      // 1. Постоянные услуги
       let hasStatic = false;
       data.static.forEach(s => {
         const a = numOrZero(s.amount);
         if (a > 0) {
-          receiptText += (s.name + ':').padEnd(22, ' ') + a.toFixed(2) + ' ₽\n';
+          receiptText += '• ' + s.name + ': ' + a.toFixed(2) + ' ₽\n';
           hasStatic = true;
         }
       });
       
       if (hasStatic) receiptText += '\n';
 
-      receiptText += 'Тариф\tПред показ\tТек. показ\tРазница\tК оплате\n';
-
+      // 2. Счётчики
       meters.forEach((r, j) => {
         const m = data.meters[j];
         
         if (m.type === 'standard' && (r.hasNew || r.sum > 0)) {
-          const t = String(numOrZero(m.tariff));
-          const p = String(r.prev);
-          const c = String(r.curr);
-          const d = String(r.diff.toFixed(3).replace(/\.?0+$/, ''));
-          const s = r.sum.toFixed(2);
-          receiptText += (m.name + ':').padEnd(14, ' ') + t.padStart(6, ' ') + '\t' + p.padStart(9, ' ') + '\t' + c.padStart(10, ' ') + '\t' + d.padStart(7, ' ') + '\t' + s.padStart(8, ' ') + ' ₽\n';
+          receiptText += '▶ ' + m.name + '\n';
+          receiptText += '  Пред.: ' + r.prev + ' | Тек.: ' + r.curr + '\n';
+          receiptText += '  Расход: ' + r.diff + ' | Тариф: ' + numOrZero(m.tariff) + '\n';
+          receiptText += '  К оплате: ' + r.sum.toFixed(2) + ' ₽\n\n';
         }
         else if (m.type === 'poliv' && (r.hasNew || r.diff > 0)) {
-          const p = String(r.prev);
-          const c = String(r.curr);
-          const d = String(r.diff.toFixed(3).replace(/\.?0+$/, ''));
-          receiptText += (m.name + ':').padEnd(14, ' ') + '—'.padStart(6, ' ') + '\t' + p.padStart(9, ' ') + '\t' + c.padStart(10, ' ') + '\t' + d.padStart(7, ' ') + '\t' + '—'.padStart(8, ' ') + '\n';
+          receiptText += '▶ ' + m.name + ' (вычитается из канализации)\n';
+          receiptText += '  Пред.: ' + r.prev + ' | Тек.: ' + r.curr + '\n';
+          receiptText += '  Расход: ' + r.diff + '\n\n';
         }
         else if (m.type === 'auto_water' && (r.sum > 0)) {
-          const t = String(numOrZero(m.tariff));
-          const d = String(r.diff.toFixed(3).replace(/\.?0+$/, ''));
-          const s = r.sum.toFixed(2);
-          receiptText += (m.name + ':').padEnd(14, ' ') + t.padStart(6, ' ') + '\t' + '—'.padStart(9, ' ') + '\t' + '—'.padStart(10, ' ') + '\t' + d.padStart(7, ' ') + '\t' + s.padStart(8, ' ') + ' ₽\n';
+          receiptText += '▶ ' + m.name + '\n';
+          receiptText += '  Расход (по воде): ' + r.diff + ' | Тариф: ' + numOrZero(m.tariff) + '\n';
+          receiptText += '  К оплате: ' + r.sum.toFixed(2) + ' ₽\n\n';
         }
         else if (m.type === 'water_minus_poliv' && (r.sum > 0 || r.diff > 0)) {
-          const t = String(numOrZero(m.tariff));
-          const d = String(r.diff.toFixed(3).replace(/\.?0+$/, ''));
-          const s = r.sum.toFixed(2);
-          receiptText += (m.name + ':').padEnd(14, ' ') + t.padStart(6, ' ') + '\t' + '—'.padStart(9, ' ') + '\t' + '—'.padStart(10, ' ') + '\t' + d.padStart(7, ' ') + '\t' + s.padStart(8, ' ') + ' ₽\n';
+          receiptText += '▶ ' + m.name + '\n';
+          receiptText += '  Расход (вода минус полив): ' + r.diff + ' | Тариф: ' + numOrZero(m.tariff) + '\n';
+          receiptText += '  К оплате: ' + r.sum.toFixed(2) + ' ₽\n\n';
         }
       });
 
-      receiptText += '\nИТОГО: ' + total.toFixed(2) + ' ₽';
+      receiptText += 'ИТОГО: ' + total.toFixed(2) + ' ₽';
+      // ---------------------------------------------
 
       if (!confirm('Закрыть месяц по адресу «' + currentAddr + '»?\nИтог: ' + fmtMoney(total))) return;
 
