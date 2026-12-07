@@ -48,39 +48,38 @@
     .btn-secondary { background: #e8eef5; color: #0077ff; margin-top: 8px; }
     .btn-pdf { background: #10b981; color: #fff; margin-top: 8px; }
 
-    /* Контейнер для экрана (список) */
     .receipt {
       background: #eef6ff; border: 1px dashed #0077ff; padding: 16px; border-radius: 8px;
       font-size: 14px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       white-space: pre-wrap; display: none; margin-top: 12px; line-height: 1.5;
     }
 
-    /* Скрытая область для печати */
-    #pdf-template { display: none; }
-
-    /* Стили для окна печати (PDF) */
-    @media print {
-      body * { visibility: hidden; }
-      #pdf-template, #pdf-template * { visibility: visible; }
-      #pdf-template { 
-        display: block; position: absolute; left: 0; top: 0; width: 100%;
-        font-family: Arial, sans-serif; color: #000; background: #fff; padding: 20px;
-      }
-      .pdf-title { text-align: center; font-size: 20px; font-weight: bold; margin-bottom: 5px; }
-      .pdf-subtitle { text-align: center; font-size: 14px; margin-bottom: 20px; color: #555; }
-      .pdf-table { width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 14px; }
-      .pdf-table th, .pdf-table td { border: 1px solid #000; padding: 8px; text-align: center; }
-      .pdf-table th { background-color: #f0f0f0; font-weight: bold; }
-      .pdf-table td.left { text-align: left; }
-      .pdf-total { font-size: 18px; font-weight: bold; text-align: right; margin-top: 20px; }
-      .pdf-footer { margin-top: 30px; font-size: 12px; color: #555; text-align: center; }
+    /* Скрытый шаблон для PDF, сверстанный под А4 */
+    #pdf-template { 
+      display: none; 
+      width: 210mm; /* Ширина А4 */
+      background: #fff; 
+      color: #000;
+      padding: 10mm; 
+      font-family: Arial, sans-serif; 
+      font-size: 11px; 
     }
+    
+    /* Стили таблиц для PDF */
+    .pdf-table { width: 100%; border-collapse: collapse; margin-bottom: 15px; }
+    .pdf-table th, .pdf-table td { border: 1px solid #000; padding: 4px; text-align: center; }
+    .pdf-table th { background-color: #f0f0f0; font-weight: bold; font-size: 10px; }
+    .pdf-table td.left { text-align: left; }
+    .pdf-title { text-align: center; font-size: 14px; font-weight: bold; margin-bottom: 10px; }
+    .pdf-subtitle { font-size: 12px; font-weight: bold; margin-bottom: 5px; text-align: center; border: 1px solid #000; padding: 5px; background: #f9f9f9; }
 
     .sync-row { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
     .sync-badge { font-size: 12px; color: #0077ff; }
     .refresh-link { font-size: 12px; color: #0077ff; background: none; border: none; text-decoration: underline; cursor: pointer; padding: 6px 10px; min-height: 32px; }
     .refresh-link:disabled { opacity: 0.5; cursor: wait; }
   </style>
+  <!-- Подключаем библиотеку для генерации PDF -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 </head>
 <body>
 
@@ -121,13 +120,13 @@
         <span id="grand-total">0.00 ₽</span>
       </div>
       <button type="button" class="btn" id="save-btn" onclick="calculateAndSave()">Рассчитать и закрыть месяц</button>
-      <button type="button" class="btn btn-pdf" onclick="downloadPDF()">Скачать квитанцию (PDF)</button>
+      <button type="button" class="btn btn-pdf" id="pdf-btn" onclick="downloadPDF()" disabled>Скачать квитанцию (PDF)</button>
       <button type="button" class="btn btn-secondary" onclick="copyReceipt()">Скопировать текст</button>
       <div class="receipt" id="receipt-box"></div>
     </div>
   </div>
 
-  <!-- Скрытый шаблон для PDF (тут формируется красивая таблица) -->
+  <!-- Скрытый шаблон для PDF -->
   <div id="pdf-template"></div>
 
   <script>
@@ -136,7 +135,7 @@
 
     const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbw9uADPRIYOqhOAPpZ4VVW3Fs30ddHZ3evhHoR5M2PxZgfPdZ4yNvfzoycuuIbV4imb/exec';
     const API_TOKEN = '309930271084%Sawin';
-    const STORAGE_KEY = 'gku_google_sheets_v9'; 
+    const STORAGE_KEY = 'gku_google_sheets_v10'; 
     const FETCH_TIMEOUT_MS = 15000;
 
     const ADDRESSES = [
@@ -176,7 +175,7 @@
     }
 
     function saveLocal() {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 9, data: db })); } catch (e) {}
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 10, data: db })); } catch (e) {}
     }
 
     db = loadLocal();
@@ -348,8 +347,17 @@
       document.getElementById('calc-section').style.display = 'block';
 
       const receiptBox = document.getElementById('receipt-box');
-      if (db[addr].lastReceipt) { receiptBox.innerText = db[addr].lastReceipt; receiptBox.style.display = 'block'; }
-      else { receiptBox.style.display = 'none'; }
+      const pdfBtn = document.getElementById('pdf-btn');
+      
+      if (db[addr].lastReceipt) { 
+        receiptBox.innerText = db[addr].lastReceipt; 
+        receiptBox.style.display = 'block'; 
+        pdfBtn.disabled = false;
+      }
+      else { 
+        receiptBox.style.display = 'none'; 
+        pdfBtn.disabled = true;
+      }
 
       renderForm();
     };
@@ -545,7 +553,7 @@
 
       if (!confirm('Закрыть месяц по адресу «' + currentAddr + '»?\nИтог: ' + fmtMoney(total))) return;
 
-      // ВАЖНО: Генерируем красивую HTML-таблицу для PDF (скрытую)
+      // СТРОИМ БОЛЬШУЮ ТАБЛИЦУ ДЛЯ PDF
       buildPdfTemplate(currentAddr, today, data, meters, total);
 
       data.meters.forEach((m, j) => {
@@ -568,6 +576,9 @@
       const receiptBox = document.getElementById('receipt-box');
       receiptBox.innerText = receiptText;
       receiptBox.style.display = 'block';
+      
+      // Разблокируем кнопку PDF
+      document.getElementById('pdf-btn').disabled = false;
 
       renderForm();
       updateAddrMetaBadges();
@@ -596,40 +607,26 @@
       });
     };
 
-    // --- ФУНКЦИЯ ГЕНЕРАЦИИ PDF ШАБЛОНА ---
+    // --- ФУНКЦИЯ ГЕНЕРАЦИИ PDF ТАБЛИЦЫ (КАК НА СКРИНШОТЕ) ---
     function buildPdfTemplate(addr, date, data, meters, total) {
-      let html = '<div class="pdf-title">Квитанция на оплату ЖКУ</div>';
-      html += '<div class="pdf-subtitle">Адрес: ' + addr + ' | Дата: ' + date + '</div>';
-
-      // 1. Постоянные услуги
-      let hasStatic = false;
-      data.static.forEach(s => { if (numOrZero(s.amount) > 0) hasStatic = true; });
+      let html = '';
       
-      if (hasStatic) {
-        html += '<table class="pdf-table">';
-        html += '<tr><th colspan="2">Постоянные услуги</th></tr>';
-        data.static.forEach(s => {
-          const a = numOrZero(s.amount);
-          if (a > 0) {
-            html += '<tr><td class="left">' + esc(s.name) + '</td><td>' + a.toFixed(2) + ' ₽</td></tr>';
-          }
-        });
-        html += '</table>';
-      }
-
-      // 2. Счётчики
+      // Блок 1: Расчеты по приборам учета
       let hasMeters = false;
       meters.forEach(r => { if (r.hasNew || r.sum > 0) hasMeters = true; });
-
+      
       if (hasMeters) {
+        html += '<div class="pdf-subtitle">РАСЧЕТЫ ПО ПРИБОРАМ УЧЕТА ПОТРЕБЛЯЕМОГО РЕСУРСА</div>';
         html += '<table class="pdf-table">';
-        html += '<tr><th>Услуга</th><th>Тариф</th><th>Пред. показ.</th><th>Тек. показ.</th><th>Расход</th><th>Сумма</th></tr>';
+        html += '<tr><th>№</th><th>РЕСУРС</th><th>N</th><th>ОКОНЧАНИЕ СРОКА ПОВЕРКИ</th><th>ТАРИФ, РУБ</th><th>ПРЕДЫДУЩИЕ ПОКАЗАНИЯ</th><th>ТЕКУЩИЕ ПОКАЗАНИЯ</th><th>РАЗНИЦА ПОКАЗАНИЙ</th><th>КОЭФ-ЦИЕНТ</th><th>СУММА</th></tr>';
         
+        let idx = 1;
         meters.forEach((r, j) => {
           const m = data.meters[j];
           if (!r.hasNew && r.sum === 0) return;
 
-          let name = m.name;
+          let name = m.name.toUpperCase();
+          let unit = m.unit;
           let tariff = numOrZero(m.tariff).toFixed(2);
           let prev = '—';
           let curr = '—';
@@ -640,37 +637,80 @@
           } else if (m.type === 'poliv') {
             prev = r.prev; curr = r.curr; tariff = '—';
           } else if (m.type === 'auto_water') {
-            name += ' (по ХВС)'; tariff = numOrZero(m.tariff).toFixed(2);
+            name += ' (по ХВС)';
           } else if (m.type === 'water_minus_poliv') {
-            name += ' (ХВС минус полив)'; tariff = numOrZero(m.tariff).toFixed(2);
+            name += ' (ХВС минус полив)';
           }
 
           html += '<tr>';
+          html += '<td>' + idx++ + '</td>';
           html += '<td class="left">' + esc(name) + '</td>';
+          html += '<td>—</td>';
+          html += '<td>—</td>';
           html += '<td>' + tariff + '</td>';
           html += '<td>' + prev + '</td>';
           html += '<td>' + curr + '</td>';
           html += '<td>' + diff + '</td>';
-          html += '<td>' + (r.sum > 0 ? r.sum.toFixed(2) + ' ₽' : '—') + '</td>';
+          html += '<td>—</td>';
+          html += '<td>' + (r.sum > 0 ? r.sum.toFixed(2) : '—') + '</td>';
           html += '</tr>';
         });
         html += '</table>';
       }
 
-      html += '<div class="pdf-total">ИТОГО К ОПЛАТЕ: ' + total.toFixed(2) + ' ₽</div>';
-      html += '<div class="pdf-footer">Квитанция сформирована автоматически в приложении "Оплата ЖКУ".</div>';
+      // Блок 2: Расчет платы по услугам (Постоянные)
+      let hasStatic = false;
+      data.static.forEach(s => { if (numOrZero(s.amount) > 0) hasStatic = true; });
+      
+      if (hasStatic) {
+        html += '<div class="pdf-subtitle">РАСЧЕТ ПЛАТЫ ПО УСЛУГАМ</div>';
+        html += '<table class="pdf-table">';
+        html += '<tr><th>№ п/п</th><th>ВИД УСЛУГИ</th><th>ЕД. ИЗМ.</th><th>ТАРИФ РУБ./ЕД.</th><th>КОЭФ-ЦИЕНТ</th><th>НОРМАТИВ</th><th>ОБЪЕМЫ</th><th>НАЧИСЛЕНО, РУБ.</th><th>К ОПЛАТЕ, РУБ.</th></tr>';
+        
+        let idx = 1;
+        data.static.forEach(s => {
+          const a = numOrZero(s.amount);
+          if (a > 0) {
+            html += '<tr>';
+            html += '<td>' + idx++ + '</td>';
+            html += '<td class="left">' + esc(s.name) + '</td>';
+            html += '<td>—</td>';
+            html += '<td>—</td>';
+            html += '<td>—</td>';
+            html += '<td>—</td>';
+            html += '<td>—</td>';
+            html += '<td>' + a.toFixed(2) + '</td>';
+            html += '<td>' + a.toFixed(2) + '</td>';
+            html += '</tr>';
+          }
+        });
+        html += '</table>';
+      }
+
+      html += '<div class="pdf-title" style="margin-top:20px;">ИТОГО К ОПЛАТЕ: ' + total.toFixed(2) + ' ₽</div>';
+      html += '<div style="text-align:center; font-size:10px; color:#666;">Квитанция сформирована автоматически ' + date + ' для адреса: ' + esc(addr) + '</div>';
 
       document.getElementById('pdf-template').innerHTML = html;
     }
 
-    // --- ФУНКЦИЯ ВЫЗОВА ПЕЧАТИ (СОХРАНЕНИЕ В PDF) ---
+    // --- ФУНКЦИЯ СКАЧИВАНИЯ PDF ---
     window.downloadPDF = function() {
       if (!currentAddr || !db[currentAddr].lastReceipt) {
         alert('Сначала рассчитайте и сохраните квитанцию.');
         return;
       }
-      // Вызываем системный диалог печати
-      window.print();
+      
+      const element = document.getElementById('pdf-template');
+      const opt = {
+        margin:       10,
+        filename:     'Квитанция_' + currentAddr.replace(/\s+/g, '_') + '_' + db[currentAddr].lastSavedDate.replace(/\./g, '_') + '.pdf',
+        image:        { type: 'jpeg', quality: 0.98 },
+        html2canvas:  { scale: 2 },
+        jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
+      };
+      
+      // Генерируем и скачиваем
+      html2pdf().set(opt).from(element).save();
     };
 
     function saveToGoogle(addr, addrData, logRow, tableRow, onFail) {
