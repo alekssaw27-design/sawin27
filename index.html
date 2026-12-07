@@ -54,14 +54,31 @@
       white-space: pre-wrap; display: none; margin-top: 12px; line-height: 1.5;
     }
 
+    /* Скрытый блок для печати (PDF) */
+    #print-section { display: none; }
+
+    @media print {
+      body { margin: 0; padding: 0; background: #fff; }
+      body * { visibility: hidden; }
+      #print-section, #print-section * { visibility: visible; }
+      #print-section { 
+        display: block; position: absolute; left: 0; top: 0; width: 100%;
+        padding: 10mm; font-family: Arial, sans-serif; font-size: 12px; color: #000;
+      }
+      .pdf-title { text-align: center; font-size: 16px; font-weight: bold; margin-bottom: 10px; }
+      .pdf-subtitle { text-align: center; font-size: 12px; margin-bottom: 15px; }
+      .pdf-table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
+      .pdf-table th, .pdf-table td { border: 1px solid #000; padding: 5px; text-align: center; }
+      .pdf-table th { background-color: #f0f0f0; font-weight: bold; }
+      .pdf-table td.left { text-align: left; }
+      .pdf-total { font-size: 16px; font-weight: bold; text-align: right; margin-top: 20px; }
+    }
+
     .sync-row { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
     .sync-badge { font-size: 12px; color: #0077ff; }
     .refresh-link { font-size: 12px; color: #0077ff; background: none; border: none; text-decoration: underline; cursor: pointer; padding: 6px 10px; min-height: 32px; }
     .refresh-link:disabled { opacity: 0.5; cursor: wait; }
   </style>
-  <!-- Подключаем jsPDF и автотаблицу для генерации настоящего PDF -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
 </head>
 <body>
 
@@ -108,6 +125,9 @@
     </div>
   </div>
 
+  <!-- Скрытый блок для печати -->
+  <div id="print-section"></div>
+
   <script>
   (function () {
     'use strict';
@@ -128,9 +148,6 @@
     let db = {};
     let draftInputs = {};
     let isBusy = false;
-
-    // Переменная для хранения последних рассчитанных данных для PDF
-    let lastCalculatedData = null;
 
     function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c])); }
     function numOrZero(v) { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; }
@@ -484,6 +501,7 @@
       const { total, meters } = computeTotals(data, drafts);
       if (!Number.isFinite(total)) { alert('Ошибка в расчётах.'); return; }
 
+      // --- ТЕКСТОВАЯ КВИТАНЦИЯ ---
       let receiptText = 'Квитанция ЖКУ — ' + currentAddr + '\n';
       receiptText += 'Дата: ' + today + '\n\n';
 
@@ -533,14 +551,8 @@
 
       if (!confirm('Закрыть месяц по адресу «' + currentAddr + '»?\nИтог: ' + fmtMoney(total))) return;
 
-      // СОХРАНЯЕМ ДАННЫЕ ДЛЯ ГЕНЕРАЦИИ PDF
-      lastCalculatedData = {
-        addr: currentAddr,
-        date: today,
-        data: JSON.parse(JSON.stringify(data)),
-        meters: JSON.parse(JSON.stringify(meters)),
-        total: total
-      };
+      // СОЗДАЕМ HTML ДЛЯ ПЕЧАТИ PDF
+      buildPrintTemplate(currentAddr, today, data, meters, total);
 
       data.meters.forEach((m, j) => {
         const r = meters[j];
@@ -592,44 +604,21 @@
       });
     };
 
-    // --- ФУНКЦИЯ СКАЧИВАНИЯ PDF (ЧЕРЕЗ JSPDF) ---
-    window.downloadPDF = function() {
-      if (!lastCalculatedData) {
-        alert('Сначала рассчитайте и сохраните квитанцию.');
-        return;
-      }
+    // --- ФУНКЦИЯ ПОСТРОЕНИЯ ТАБЛИЦ ДЛЯ ПЕЧАТИ (PDF) ---
+    function buildPrintTemplate(addr, date, data, meters, total) {
+      let html = '<div class="pdf-title">Квитанция на оплату ЖКУ</div>';
+      html += '<div class="pdf-subtitle">Адрес: ' + esc(addr) + ' | Дата: ' + date + '</div>';
 
-      const { addr, date, data, meters, total } = lastCalculatedData;
-      
-      // Инициализируем jsPDF (формат А4)
-      const { jsPDF } = window.jspdf;
-      const doc = new jsPDF('p', 'mm', 'a4');
-
-      // Заголовок
-      doc.setFontSize(14);
-      doc.setFont("helvetica", "bold");
-      doc.text("Квитанция на оплату ЖКУ", 105, 15, { align: "center" });
-      
-      doc.setFontSize(11);
-      doc.setFont("helvetica", "normal");
-      doc.text("Адрес: " + addr, 14, 25);
-      doc.text("Дата: " + date, 14, 31);
-
-      let startY = 40;
-
-      // 1. Блок счётчиков
+      // 1. Счетчики
       let hasMeters = false;
       meters.forEach(r => { if (r.hasNew || r.sum > 0) hasMeters = true; });
-
+      
       if (hasMeters) {
-        doc.setFontSize(10);
-        doc.setFont("helvetica", "bold");
-        doc.text("РАСЧЕТЫ ПО ПРИБОРАМ УЧЕТА", 14, startY);
-        startY += 3;
-
-        let bodyData = [];
-        let idx = 1;
+        html += '<div style="font-weight:bold; margin-bottom:5px;">РАСЧЕТЫ ПО ПРИБОРАМ УЧЕТА</div>';
+        html += '<table class="pdf-table">';
+        html += '<tr><th>№</th><th>Ресурс</th><th>Тариф, руб.</th><th>Пред. показ.</th><th>Тек. показ.</th><th>Разница</th><th>Сумма, руб.</th></tr>';
         
+        let idx = 1;
         meters.forEach((r, j) => {
           const m = data.meters[j];
           if (!r.hasNew && r.sum === 0) return;
@@ -649,62 +638,54 @@
             name += ' (ХВС - полив)';
           }
 
-          bodyData.push([
-            idx++, name, tariff, prev, curr, r.diff, r.sum > 0 ? r.sum.toFixed(2) : '—'
-          ]);
+          html += '<tr>';
+          html += '<td>' + idx++ + '</td>';
+          html += '<td class="left">' + esc(name) + '</td>';
+          html += '<td>' + tariff + '</td>';
+          html += '<td>' + prev + '</td>';
+          html += '<td>' + curr + '</td>';
+          html += '<td>' + r.diff + '</td>';
+          html += '<td>' + (r.sum > 0 ? r.sum.toFixed(2) : '—') + '</td>';
+          html += '</tr>';
         });
-
-        doc.autoTable({
-          startY: startY,
-          head: [['№', 'Ресурс', 'Тариф', 'Пред. показ.', 'Тек. показ.', 'Разница', 'Сумма']],
-          body: bodyData,
-          theme: 'grid',
-          styles: { fontSize: 8, cellPadding: 2, halign: 'center' },
-          columnStyles: { 1: { halign: 'left' } },
-          headStyles: { fillColor: [240, 240, 240], textColor: 0, fontStyle: 'bold' }
-        });
-        startY = doc.lastAutoTable.finalY + 10;
+        html += '</table>';
       }
 
-      // 2. Блок постоянных услуг
+      // 2. Постоянные услуги
       let hasStatic = false;
       data.static.forEach(s => { if (numOrZero(s.amount) > 0) hasStatic = true; });
-
+      
       if (hasStatic) {
-        doc.setFontSize(10);
-        doc.setFont("helvetica", "bold");
-        doc.text("ПОСТОЯННЫЕ УСЛУГИ", 14, startY);
-        startY += 3;
-
-        let bodyData = [];
-        let idx = 1;
+        html += '<div style="font-weight:bold; margin-bottom:5px; margin-top:15px;">ПОСТОЯННЫЕ УСЛУГИ</div>';
+        html += '<table class="pdf-table">';
+        html += '<tr><th>№</th><th>Вид услуги</th><th>Сумма, руб.</th></tr>';
         
+        let idx = 1;
         data.static.forEach(s => {
           const a = numOrZero(s.amount);
           if (a > 0) {
-            bodyData.push([idx++, s.name, a.toFixed(2)]);
+            html += '<tr>';
+            html += '<td>' + idx++ + '</td>';
+            html += '<td class="left">' + esc(s.name) + '</td>';
+            html += '<td>' + a.toFixed(2) + '</td>';
+            html += '</tr>';
           }
         });
-
-        doc.autoTable({
-          startY: startY,
-          head: [['№', 'Вид услуги', 'Сумма, руб.']],
-          body: bodyData,
-          theme: 'grid',
-          styles: { fontSize: 9, cellPadding: 2, halign: 'center' },
-          columnStyles: { 1: { halign: 'left' } },
-          headStyles: { fillColor: [240, 240, 240], textColor: 0, fontStyle: 'bold' }
-        });
-        startY = doc.lastAutoTable.finalY + 10;
+        html += '</table>';
       }
 
-      // Итог
-      doc.setFontSize(12);
-      doc.setFont("helvetica", "bold");
-      doc.text("ИТОГО К ОПЛАТЕ: " + total.toFixed(2) + " руб.", 14, startY);
+      html += '<div class="pdf-total">ИТОГО К ОПЛАТЕ: ' + total.toFixed(2) + ' руб.</div>';
+      
+      document.getElementById('print-section').innerHTML = html;
+    }
 
-      // Сохраняем файл
-      doc.save('Квитанция_' + addr.replace(/\s+/g, '_') + '.pdf');
+    // --- ФУНКЦИЯ ВЫЗОВА ПЕЧАТИ ---
+    window.downloadPDF = function() {
+      if (!document.getElementById('print-section').innerHTML) {
+        alert('Сначала рассчитайте и сохраните квитанцию.');
+        return;
+      }
+      window.print();
     };
 
     function saveToGoogle(addr, addrData, logRow, tableRow, onFail) {
