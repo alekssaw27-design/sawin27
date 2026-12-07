@@ -108,8 +108,16 @@
 
     const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbw9uADPRIYOqhOAPpZ4VVW3Fs30ddHZ3evhHoR5M2PxZgfPdZ4yNvfzoycuuIbV4imb/exec';
     const API_TOKEN = '309930271084%Sawin';
-    const STORAGE_KEY = 'gku_google_sheets_v5'; // ОБНОВЛЕНО ДО V5 (принудительный сброс кэша)
+    const STORAGE_KEY = 'gku_google_sheets_v6'; 
     const FETCH_TIMEOUT_MS = 15000;
+
+    // ПРИНУДИТЕЛЬНАЯ ОЧИСТКА СТАРОГО КЭША
+    try {
+      localStorage.removeItem('gku_google_sheets_v2');
+      localStorage.removeItem('gku_google_sheets_v3');
+      localStorage.removeItem('gku_google_sheets_v4');
+      localStorage.removeItem('gku_google_sheets_v5');
+    } catch(e) {}
 
     const ADDRESSES = [
       { addr: 'Радужный',       btnId: 'btn-rainbow',  metaId: 'meta-rainbow'  },
@@ -148,7 +156,7 @@
     }
 
     function saveLocal() {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 5, data: db })); } catch (e) {}
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 6, data: db })); } catch (e) {}
     }
 
     db = loadLocal();
@@ -343,7 +351,6 @@
         const rawDraft = draftInputs[currentAddr][j] || {};
         
         if (m.type === 'standard') {
-          // Обычный счётчик (Газ, Электричество, Вода)
           mHtml += '<div class="meter-block">' +
             '<div class="meter-header"><span>' + esc(m.name) + ' (' + esc(m.unit) + ')</span><span id="msum-' + j + '">0.00 ₽</span></div>' +
             '<div class="meter-inputs grid-3">' +
@@ -353,7 +360,6 @@
             '</div></div>';
         } 
         else if (m.type === 'poliv') {
-          // Полив (без тарифа, только показания)
           mHtml += '<div class="meter-block">' +
             '<div class="meter-header"><span>' + esc(m.name) + ' (' + esc(m.unit) + ')</span><span style="color:#64748b;font-weight:400;font-size:12px;">вычитается из канализации</span></div>' +
             '<div class="meter-inputs grid-2">' +
@@ -469,7 +475,6 @@
       const { total, meters } = computeTotals(data, drafts);
       if (!Number.isFinite(total)) { alert('Ошибка в расчётах.'); return; }
 
-      // --- ФОРМИРУЕМ КВИТАНЦИЮ В ВИДЕ ТАБЛИЦЫ ---
       let receiptText = 'Квитанция ЖКУ — ' + currentAddr + '\n';
       receiptText += 'Дата: ' + today + '\n\n';
 
