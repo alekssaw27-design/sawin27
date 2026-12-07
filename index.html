@@ -54,12 +54,12 @@
       white-space: pre-wrap; display: none; margin-top: 12px; line-height: 1.5;
     }
 
-    /* Скрываем шаблон PDF за пределами экрана, чтобы он не занимал место и не влиял на печать */
+    /* Скрытый шаблон для генерации картинки */
     #pdf-template { 
       position: absolute; 
       left: -9999px; 
       top: 0;
-      width: 210mm; /* Ширина А4 */
+      width: 210mm;
       background: #fff; 
       color: #000;
       padding: 15mm; 
@@ -78,8 +78,8 @@
     .refresh-link { font-size: 12px; color: #0077ff; background: none; border: none; text-decoration: underline; cursor: pointer; padding: 6px 10px; min-height: 32px; }
     .refresh-link:disabled { opacity: 0.5; cursor: wait; }
   </style>
-  <!-- Подключаем html2pdf.js -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <!-- Подключаем html2canvas -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 </head>
 <body>
 
@@ -120,13 +120,12 @@
         <span id="grand-total">0.00 ₽</span>
       </div>
       <button type="button" class="btn" id="save-btn" onclick="calculateAndSave()">Рассчитать и закрыть месяц</button>
-      <button type="button" class="btn btn-pdf" id="pdf-btn" onclick="downloadPDF()" disabled>Скачать квитанцию (PDF)</button>
+      <button type="button" class="btn btn-pdf" id="pdf-btn" onclick="downloadImage()" disabled>Скачать квитанцию (Картинка)</button>
       <button type="button" class="btn btn-secondary" onclick="copyReceipt()">Скопировать текст</button>
       <div class="receipt" id="receipt-box"></div>
     </div>
   </div>
 
-  <!-- Шаблон для генерации PDF (скрыт за пределами экрана) -->
   <div id="pdf-template"></div>
 
   <script>
@@ -135,7 +134,7 @@
 
     const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbw9uADPRIYOqhOAPpZ4VVW3Fs30ddHZ3evhHoR5M2PxZgfPdZ4yNvfzoycuuIbV4imb/exec';
     const API_TOKEN = '309930271084%Sawin';
-    const STORAGE_KEY = 'gku_google_sheets_v12'; 
+    const STORAGE_KEY = 'gku_google_sheets_v13'; 
     const FETCH_TIMEOUT_MS = 15000;
 
     const ADDRESSES = [
@@ -175,7 +174,7 @@
     }
 
     function saveLocal() {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 12, data: db })); } catch (e) {}
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 13, data: db })); } catch (e) {}
     }
 
     db = loadLocal();
@@ -603,12 +602,12 @@
       });
     };
 
-    // --- ФУНКЦИЯ ПОСТРОЕНИЯ ТАБЛИЦ ДЛЯ PDF ---
+    // --- ФУНКЦИЯ ПОСТРОЕНИЯ ТАБЛИЦ ДЛЯ КАРТИНКИ ---
     function buildPdfTemplate(addr, date, data, meters, total) {
       let html = '';
       
-      html += '<div style="text-align:center; font-size:14px; font-weight:bold; margin-bottom:10px;">Квитанция на оплату ЖКУ</div>';
-      html += '<div style="text-align:center; font-size:12px; margin-bottom:20px;">Адрес: ' + esc(addr) + ' | Дата: ' + date + '</div>';
+      html += '<div style="text-align:center; font-size:20px; font-weight:bold; margin-bottom:10px;">Квитанция на оплату ЖКУ</div>';
+      html += '<div style="text-align:center; font-size:14px; margin-bottom:20px;">Адрес: ' + esc(addr) + ' | Дата: ' + date + '</div>';
 
       // 1. Счетчики
       let hasMeters = false;
@@ -657,7 +656,7 @@
       data.static.forEach(s => { if (numOrZero(s.amount) > 0) hasStatic = true; });
       
       if (hasStatic) {
-        html += '<div class="pdf-subtitle" style="margin-top:15px;">ПОСТОЯННЫЕ УСЛУГИ</div>';
+        html += '<div class="pdf-subtitle" style="margin-top:20px;">ПОСТОЯННЫЕ УСЛУГИ</div>';
         html += '<table class="pdf-table">';
         html += '<tr><th>№</th><th>Вид услуги</th><th>Сумма, руб.</th></tr>';
         
@@ -675,30 +674,49 @@
         html += '</table>';
       }
 
-      html += '<div style="text-align:right; font-size:14px; font-weight:bold; margin-top:20px;">ИТОГО К ОПЛАТЕ: ' + total.toFixed(2) + ' руб.</div>';
+      html += '<div style="text-align:right; font-size:18px; font-weight:bold; margin-top:30px;">ИТОГО К ОПЛАТЕ: ' + total.toFixed(2) + ' руб.</div>';
       
       document.getElementById('pdf-template').innerHTML = html;
     }
 
-    // --- ФУНКЦИЯ СКАЧИВАНИЯ PDF ---
-    window.downloadPDF = function() {
+    // --- ФУНКЦИЯ СКАЧИВАНИЯ КАРТИНКИ ---
+    window.downloadImage = function() {
       const element = document.getElementById('pdf-template');
       if (!element.innerHTML) {
         alert('Сначала рассчитайте и сохраните квитанцию.');
         return;
       }
-      
-      // Настройки для html2pdf
-      const opt = {
-        margin:       10,
-        filename:     'Квитанция_' + currentAddr.replace(/\s+/g, '_') + '_' + db[currentAddr].lastSavedDate.replace(/\./g, '_') + '.pdf',
-        image:        { type: 'jpeg', quality: 0.98 },
-        html2canvas:  { scale: 2, useCORS: true },
-        jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
-      };
-      
-      // Генерируем и скачиваем
-      html2pdf().set(opt).from(element).save();
+
+      const btn = document.getElementById('pdf-btn');
+      const originalText = btn.innerText;
+      btn.disabled = true;
+      btn.innerText = 'Генерация картинки...';
+
+      // Делаем скриншот блока с квитанцией
+      html2canvas(element, { scale: 2, backgroundColor: '#ffffff' }).then(canvas => {
+        // Конвертируем в картинку
+        const imgData = canvas.toDataURL('image/png');
+        
+        // Открываем картинку в новой вкладке (в MAX это вызовет системный просмотрщик с кнопкой "Сохранить")
+        const newWindow = window.open();
+        if (newWindow) {
+          newWindow.document.write('<html><head><title>Квитанция</title></head><body style="margin:0; display:flex; justify-content:center; align-items:center; background:#333;"><img src="' + imgData + '" style="max-width:100%; height:auto;" /></body></html>');
+          newWindow.document.close();
+        } else {
+          // Если браузер заблокировал новое окно (попап), предлагаем скачать напрямую
+          const a = document.createElement('a');
+          a.href = imgData;
+          a.download = 'Квитанция_' + currentAddr.replace(/\s+/g, '_') + '.png';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+        }
+      }).catch(err => {
+        alert('Ошибка генерации картинки: ' + err.message);
+      }).finally(() => {
+        btn.disabled = false;
+        btn.innerText = originalText;
+      });
     };
 
     function saveToGoogle(addr, addrData, logRow, tableRow, onFail) {
